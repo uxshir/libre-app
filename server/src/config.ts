@@ -42,7 +42,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     pollSeconds: Math.max(30, Number(env.POLL_SECONDS ?? 60)),
     stateFile: env.STATE_FILE ?? './data/state.json',
     port: Number(env.PORT ?? 8787),
-    apiToken: env.API_TOKEN || undefined,
+    // Required: without it anyone with the URL could read your glucose data.
+    apiToken: need(env, 'API_TOKEN'),
     slack,
     whatsapp,
   };
