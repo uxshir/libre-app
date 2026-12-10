@@ -2,7 +2,8 @@ import type { SlackConfig } from './notifiers/slack.js';
 import type { WhatsAppConfig } from './notifiers/whatsapp.js';
 
 export interface Config {
-  libre: { email: string; password: string; patientId?: string; version?: string; product?: string; baseUrl?: string };
+  /** Null until LIBRE_EMAIL and LIBRE_PASSWORD are set; the server still runs so Slack/WhatsApp can be tested. */
+  libre: { email: string; password: string; patientId?: string; version?: string; product?: string; baseUrl?: string } | null;
   pollSeconds: number;
   stateFile: string;
   port: number;
@@ -31,14 +32,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       }
     : null;
   return {
-    libre: {
-      email: need(env, 'LIBRE_EMAIL'),
-      password: need(env, 'LIBRE_PASSWORD'),
+    libre: env.LIBRE_EMAIL && env.LIBRE_PASSWORD ? {
+      email: env.LIBRE_EMAIL,
+      password: env.LIBRE_PASSWORD,
       patientId: env.LIBRE_PATIENT_ID || undefined,
       version: env.LIBRE_VERSION || undefined,
       product: env.LIBRE_PRODUCT || undefined,
       baseUrl: env.LIBRE_BASE_URL || undefined,
-    },
+    } : null,
     pollSeconds: Math.max(30, Number(env.POLL_SECONDS ?? 60)),
     stateFile: env.STATE_FILE ?? './data/state.json',
     port: Number(env.PORT ?? 8787),

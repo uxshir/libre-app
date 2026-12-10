@@ -11,7 +11,7 @@ import { FileStore } from './store.js';
 
 const config = loadConfig();
 const store = new FileStore(config.stateFile);
-const client = new LibreLinkUpClient({ version: config.libre.version, product: config.libre.product, baseUrl: config.libre.baseUrl });
+const client = new LibreLinkUpClient({ version: config.libre?.version, product: config.libre?.product, baseUrl: config.libre?.baseUrl });
 const senders = defaultSenders(config);
 const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
 const WEB_ROOT = fileURLToPath(new URL('../../web/', import.meta.url));

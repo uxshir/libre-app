@@ -34,14 +34,14 @@ async function ensureSession(deps: PollDeps, saved: Saved): Promise<void> {
     client.useSession(saved.session!);
     return;
   }
-  saved.session = await client.login(config.libre.email, config.libre.password);
+  saved.session = await client.login(config.libre!.email, config.libre!.password);
 }
 
 async function fetchLatest(deps: PollDeps, saved: Saved): Promise<Reading | null> {
   const { client, config } = deps;
   const conns = await client.connections();
   if (conns.length === 0) throw new LibreError('This LibreLinkUp account follows nobody yet. Accept the invitation in the LibreLinkUp app.', 'unexpected');
-  const conn = conns.find((c) => c.patientId === (config.libre.patientId ?? saved.patientId)) ?? conns[0];
+  const conn = conns.find((c) => c.patientId === (config.libre?.patientId ?? saved.patientId)) ?? conns[0];
   saved.patientId = conn.patientId;
   return conn.latest;
 }
@@ -53,6 +53,12 @@ export async function pollOnce(deps: PollDeps): Promise<PollResult> {
   const senders = deps.senders ?? defaultSenders(deps.config);
   const saved = await deps.store.load();
   const errors: string[] = [];
+  const libre = deps.config.libre;
+  if (!libre) {
+    saved.lastError = { at: now.toISOString(), message: 'Sensor not connected yet: set LIBRE_EMAIL and LIBRE_PASSWORD.' };
+    await deps.store.save(saved);
+    return { reading: null, sent: [], errors: [saved.lastError.message] };
+  }
 
   let reading: Reading | null = null;
   try {
@@ -62,7 +68,7 @@ export async function pollOnce(deps: PollDeps): Promise<PollResult> {
     } catch (e) {
       if (e instanceof LibreError && e.kind === 'auth') {
         // Token rejected: sign in again once.
-        saved.session = await deps.client.login(deps.config.libre.email, deps.config.libre.password);
+        saved.session = await deps.client.login(libre.email, libre.password);
         reading = await fetchLatest(deps, saved);
       } else throw e;
     }

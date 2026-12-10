@@ -61,6 +61,13 @@ describe('pollOnce', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('runs without sensor credentials and says what is missing', async () => {
+    const store = new FileStore(join(await mkdtemp(join(tmpdir(), 'llu-')), 'state.json'));
+    const { client } = fakeClient([120]);
+    const r = await pollOnce({ config: { ...config, libre: null }, store, client, senders: {}, now: () => new Date(now) });
+    expect(r.errors[0]).toMatch(/LIBRE_EMAIL/);
+  });
+
   it('signs in again when the token is rejected', async () => {
     const store = new FileStore(join(await mkdtemp(join(tmpdir(), 'llu-')), 'state.json'));
     const { client, logins } = fakeClient([120], { failAuthOnce: true });
