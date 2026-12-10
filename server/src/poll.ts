@@ -1,0 +1,116 @@
+import { LibreError, LibreLinkUpClient, type Reading } from '@libre-app/libre';
+import { evaluate, type Channel, type Outgoing } from './engine.js';
+import type { Config } from './config.js';
+import { sendSlack } from './notifiers/slack.js';
+import { sendWhatsApp } from './notifiers/whatsapp.js';
+import type { FileStore, Saved } from './store.js';
+
+export interface PollDeps {
+  config: Config;
+  store: FileStore;
+  client: LibreLinkUpClient;
+  now?: () => Date;
+  senders?: Partial<Record<Channel, (text: string) => Promise<void>>>;
+  log?: (msg: string) => void;
+}
+
+export interface PollResult {
+  reading: Reading | null;
+  sent: Outgoing[];
+  errors: string[];
+}
+
+export function defaultSenders(config: Config): Partial<Record<Channel, (text: string) => Promise<void>>> {
+  return {
+    ...(config.slack ? { slack: (t: string) => sendSlack(config.slack!, t) } : {}),
+    ...(config.whatsapp ? { whatsapp: (t: string) => sendWhatsApp(config.whatsapp!, t) } : {}),
+  };
+}
+
+async function ensureSession(deps: PollDeps, saved: Saved): Promise<void> {
+  const { client, config } = deps;
+  const valid = saved.session && (!saved.session.expiresAt || saved.session.expiresAt.getTime() > Date.now() + 60_000);
+  if (valid) {
+    client.useSession(saved.session!);
+    return;
+  }
+  saved.session = await client.login(config.libre.email, config.libre.password);
+}
+
+async function fetchLatest(deps: PollDeps, saved: Saved): Promise<Reading | null> {
+  const { client, config } = deps;
+  const conns = await client.connections();
+  if (conns.length === 0) throw new LibreError('This LibreLinkUp account follows nobody yet. Accept the invitation in the LibreLinkUp app.', 'unexpected');
+  const conn = conns.find((c) => c.patientId === (config.libre.patientId ?? saved.patientId)) ?? conns[0];
+  saved.patientId = conn.patientId;
+  return conn.latest;
+}
+
+/** One poll: read the sensor, run the alert rules, send what is due, save state. */
+export async function pollOnce(deps: PollDeps): Promise<PollResult> {
+  const now = deps.now?.() ?? new Date();
+  const log = deps.log ?? (() => {});
+  const senders = deps.senders ?? defaultSenders(deps.config);
+  const saved = await deps.store.load();
+  const errors: string[] = [];
+
+  let reading: Reading | null = null;
+  try {
+    await ensureSession(deps, saved);
+    try {
+      reading = await fetchLatest(deps, saved);
+    } catch (e) {
+      if (e instanceof LibreError && e.kind === 'auth') {
+        // Token rejected: sign in again once.
+        saved.session = await deps.client.login(deps.config.libre.email, deps.config.libre.password);
+        reading = await fetchLatest(deps, saved);
+      } else throw e;
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    errors.push(msg);
+    log(`LibreLinkUp: ${msg}`);
+    if (e instanceof LibreError && e.kind === 'auth') saved.session = null;
+    // Fall through with the last reading we had, so "stale" can still fire.
+    reading = saved.latest ? { value: saved.latest.value, at: new Date(saved.latest.at), trend: saved.latest.trend as Reading['trend'], isHigh: false, isLow: false } : null;
+  }
+
+  if (reading) saved.latest = { value: reading.value, at: reading.at.toISOString(), trend: reading.trend };
+
+  const result = evaluate(saved.engine, reading, now, saved.settings);
+  saved.engine = result.state;
+
+  const sent: Outgoing[] = [];
+  for (const out of result.send) {
+    let delivered = false;
+    for (const ch of out.channels) {
+      const send = senders[ch];
+      if (!send) continue;
+      try {
+        await send(out.text);
+        delivered = true;
+        log(`sent ${out.kind} to ${ch}`);
+      } catch (e) {
+        const msg = `${ch}: ${(e as Error).message}`;
+        errors.push(msg);
+        log(msg);
+      }
+    }
+    if (delivered) {
+      sent.push(out);
+      saved.events = [{ at: now.toISOString(), kind: out.kind, text: out.text, channels: out.channels }, ...saved.events].slice(0, 50);
+    }
+    else {
+      // Nothing went out: don't mark it sent, so the next poll tries again.
+      const open = saved.engine.open[out.kind];
+      if (open) saved.engine.open[out.kind] = { ...open, sentAt: null };
+    }
+  }
+
+  for (const kind of result.resolved) {
+    saved.events = [{ at: now.toISOString(), kind: 'resolved', text: `${kind} ended`, channels: [] }, ...saved.events].slice(0, 50);
+  }
+  saved.lastError = errors.length ? { at: now.toISOString(), message: errors.join('; ') } : null;
+  await deps.store.save(saved);
+  return { reading, sent, errors };
+}
