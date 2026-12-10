@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Glucose</title>
 <meta name="claude:search" content="A dark, glowing glucose app for iPhone. It shows the current glucose value large with a trend badge, a gradient graph of the last hours with meals, time in range and averages, a log of alerts, and alert settings for sounds, WhatsApp and Slack. Similar to a continuous glucose monitor companion app.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#050507">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -28,6 +28,9 @@
 html,body{margin:0;height:100%;background:var(--bg)}
 body{color:var(--ink);font:16px/1.4 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
 button,input{font:inherit;color:inherit}
+/* No pinch or double-tap zoom: it's an app, not a page */
+html,body,button,input,a{touch-action:manipulation}
+input,select,textarea{font-size:max(16px,1em)}
 button{border:0;background:none;padding:0;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--lilac);outline-offset:2px}
 .app{position:relative;height:var(--app-h,100dvh);max-width:480px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;
@@ -331,6 +334,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 // Home-screen app on iPhone: use the full screen height, since 100dvh can come up short by the status bar there.
 function fitStandalone(){if(!navigator.standalone)return;const portrait=innerHeight>=innerWidth;const h=Math.max(innerHeight,portrait?screen.height:screen.width);document.documentElement.style.setProperty('--app-h',h+'px')}
 fitStandalone();addEventListener('resize',fitStandalone);
+// iOS can ignore user-scalable=no, so block pinch gestures directly.
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
 const first=location.hash.slice(1);if(['log','alerts'].includes(first))go(first);
 
 if(location.protocol==='file:'||new URLSearchParams(location.search).has('demo'))state.demo=true;
