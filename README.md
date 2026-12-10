@@ -46,7 +46,7 @@ npm test
 
 5. **Railway** (set up in `railway.json`): New Project → Deploy from GitHub repo → `uxshir/libre-app`. Add a **Volume** mounted at `/data` (keeps alert state and the sign-in between deploys). In *Variables*, paste the keys from `.env.example` with your values. In *Settings → Networking*, generate a domain. Keep it at one replica, so alerts aren't sent twice.
 
-   Or host it  that runs a Docker container or Node 22 all the time, with a small persistent disk mounted at `/data` (Railway, Fly.io, Render). Set the same variables there. Open the URL on your iPhone → Share → *Add to Home Screen*.
+   Or host it anywhere that runs a Docker container or Node 22 all the time, with a small persistent disk mounted at `/data` (Railway, Fly.io, Render). Set the same variables there. Open the URL on your iPhone → Share → *Add to Home Screen*.
 
 ## API
 
