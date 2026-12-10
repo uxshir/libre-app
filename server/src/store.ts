@@ -15,9 +15,11 @@ export interface Saved {
   lastError: { at: string; message: string } | null;
   /** Workspaces where someone tapped Add to Slack. Holds bot tokens: never send these to the browser. */
   slackInstalls: SlackInstall[];
+  /** Every reading the poller saw in the last 24 h. */
+  recent: { value: number; at: string }[];
 }
 
-export const EMPTY: Saved = { engine: EMPTY_STATE, settings: DEFAULT_SETTINGS, session: null, patientId: null, latest: null, events: [], lastError: null, slackInstalls: [] };
+export const EMPTY: Saved = { engine: EMPTY_STATE, settings: DEFAULT_SETTINGS, session: null, patientId: null, latest: null, events: [], lastError: null, slackInstalls: [], recent: [] };
 
 /** Small JSON file store. Writes atomically so a crash can't leave half a file. */
 export class FileStore {

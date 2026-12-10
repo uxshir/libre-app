@@ -41,6 +41,26 @@ export function slackSender(config: Config, installs: () => Promise<SlackInstall
   };
 }
 
+/** Keeps every new reading for 24 h, so the graph can end at the current value (LibreLinkUp's graph is 15-min samples and lags). */
+export function addRecent(list: { value: number; at: string }[], r: { value: number; at: string }, now: Date) {
+  const last = list[list.length - 1];
+  const next = last && Date.parse(r.at) <= Date.parse(last.at) ? list : [...list, r];
+  const cut = now.getTime() - 24 * 36e5;
+  return next.filter((p) => Date.parse(p.at) >= cut);
+}
+
+/** Graph history plus the newer 1-min readings, sorted, without near-duplicates. */
+export function mergeHistory(history: { value: number; at: string }[], recent: { value: number; at: string }[]) {
+  const all = [...history, ...recent].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const out: typeof all = [];
+  for (const p of all) {
+    const prev = out[out.length - 1];
+    if (prev && Date.parse(p.at) - Date.parse(prev.at) < 30_000) out[out.length - 1] = p;
+    else out.push(p);
+  }
+  return out;
+}
+
 export function defaultSenders(config: Config, installs: () => Promise<SlackInstall[]> = async () => []): Partial<Record<Channel, (text: string) => Promise<void>>> {
   return {
     ...(config.slack || config.slackApp ? { slack: slackSender(config, installs) } : {}),
@@ -102,7 +122,10 @@ export async function pollOnce(deps: PollDeps): Promise<PollResult> {
     reading = saved.latest ? { value: saved.latest.value, at: new Date(saved.latest.at), trend: saved.latest.trend as Reading['trend'], isHigh: false, isLow: false } : null;
   }
 
-  if (reading) saved.latest = { value: reading.value, at: reading.at.toISOString(), trend: reading.trend };
+  if (reading) {
+    saved.latest = { value: reading.value, at: reading.at.toISOString(), trend: reading.trend };
+    saved.recent = addRecent(saved.recent ?? [], { value: reading.value, at: saved.latest.at }, now);
+  }
 
   const result = evaluate(saved.engine, reading, now, saved.settings);
   saved.engine = result.state;

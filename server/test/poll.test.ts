@@ -76,3 +76,20 @@ describe('pollOnce', () => {
     expect(logins()).toBe(2);
   });
 });
+
+import { addRecent, mergeHistory } from '../src/poll.js';
+describe('graph ends at the current value', () => {
+  const at = (m: number) => new Date(Date.UTC(2026, 11, 10, 20, m)).toISOString();
+  it('keeps only new readings from the last 24 h', () => {
+    const now = new Date(at(30));
+    let l = addRecent([], { value: 80, at: at(10) }, now);
+    l = addRecent(l, { value: 80, at: at(10) }, now);
+    l = addRecent(l, { value: 85, at: at(11) }, now);
+    expect(l.map((p) => p.value)).toEqual([80, 85]);
+    expect(addRecent(l, { value: 90, at: at(12) }, new Date(Date.parse(at(10)) + 24 * 36e5 + 1)).map((p) => p.value)).toEqual([85, 90]);
+  });
+  it('merges 15-min history with newer readings, sorted and without duplicates', () => {
+    const m = mergeHistory([{ value: 56, at: at(0) }, { value: 60, at: at(15) }], [{ value: 61, at: at(15) }, { value: 89, at: at(25) }]);
+    expect(m).toEqual([{ value: 56, at: at(0) }, { value: 61, at: at(15) }, { value: 89, at: at(25) }]);
+  });
+});

@@ -6,7 +6,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { LibreLinkUpClient, type GraphResult } from '@libre-app/libre';
 import { acknowledge, DEFAULT_SETTINGS, type AlertSettings, type Channel } from './engine.js';
 import { loadConfig } from './config.js';
-import { defaultSenders, pollOnce } from './poll.js';
+import { defaultSenders, mergeHistory, pollOnce } from './poll.js';
 import { FileStore } from './store.js';
 import { finishInstall, installUrl, OAuthStates, revoke, sendDm, upsertInstall } from './slackApp.js';
 
@@ -150,9 +150,10 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/graph') {
       const g = await graph();
+      const s = await store.load();
       return json(res, 200, {
         latest: g.latest, sensorStartedAt: g.sensorStartedAt,
-        history: g.history.map((r) => ({ value: r.value, at: r.at })),
+        history: mergeHistory(g.history.map((r) => ({ value: r.value, at: new Date(r.at).toISOString() })), s.recent ?? []),
       });
     }
     if (req.method === 'POST' && url.pathname === '/api/ack') {

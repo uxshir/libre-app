@@ -210,7 +210,10 @@ async function load(){
   try{
     const s=await api('/api/status');
     state.settings={...DEFAULTS,...s.settings};state.events=s.events||[];state.serverError=s.lastError;state.slackApp=!!s.slackApp;state.slackWorkspaces=s.slackWorkspaces||[];
-    try{const g=await api('/api/graph');state.history=g.history;state.latest=g.latest?{...g.latest,trend:s.latest?.trend||g.latest.trend}:s.latest;state.sensorStartedAt=g.sensorStartedAt}
+    try{const g=await api('/api/graph');state.history=g.history;state.latest=g.latest?{...g.latest,trend:s.latest?.trend||g.latest.trend}:s.latest;state.sensorStartedAt=g.sensorStartedAt;
+      // The graph must end at the value shown in the big number.
+      const L=[s.latest,state.latest].filter(Boolean).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0],end=state.history[state.history.length-1];
+      if(L){state.latest={...state.latest,...L};if(!end||Date.parse(L.at)-Date.parse(end.at)>30000)state.history=[...state.history,{value:L.value,at:L.at}]}}
     catch(e){state.latest=s.latest;if(e.message!=='auth')toast(e.message)}
     render();
   }catch(e){
