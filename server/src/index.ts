@@ -8,11 +8,13 @@ import { acknowledge, DEFAULT_SETTINGS, type AlertSettings, type Channel } from 
 import { loadConfig } from './config.js';
 import { defaultSenders, pollOnce } from './poll.js';
 import { FileStore } from './store.js';
+import { finishInstall, installUrl, OAuthStates, revoke, sendDm, upsertInstall } from './slackApp.js';
 
 const config = loadConfig();
 const store = new FileStore(config.stateFile);
 const client = new LibreLinkUpClient({ version: config.libre?.version, product: config.libre?.product, baseUrl: config.libre?.baseUrl });
-const senders = defaultSenders(config);
+const senders = defaultSenders(config, async () => (await store.load()).slackInstalls ?? []);
+const oauthStates = new OAuthStates();
 const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
 const WEB_ROOT = fileURLToPath(new URL('../../web/', import.meta.url));
 
@@ -99,10 +101,40 @@ function cleanSettings(input: any, current: AlertSettings): AlertSettings {
   };
 }
 
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function page(res: ServerResponse, status: number, title: string, text: string) {
+  res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sweetspot</title>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0A10;color:#F2F0F7;font:17px/1.45 -apple-system,system-ui,sans-serif;text-align:center">
+<div style="padding:32px;max-width:340px"><h1 style="font-size:24px;font-weight:600;margin:0 0 10px">${esc(title)}</h1><p style="color:#A9A5B8;margin:0 0 24px">${esc(text)}</p>
+<a href="/#alerts" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#9B6BFF;color:#fff;text-decoration:none;font-weight:600">Back to Sweetspot</a></div>`);
+}
+
+async function slackCallback(url: URL, res: ServerResponse) {
+  if (!config.slackApp) return page(res, 404, 'Slack is not set up', 'Add SLACK_CLIENT_ID and SLACK_CLIENT_SECRET on the server first.');
+  if (url.searchParams.get('error')) return page(res, 200, 'Not connected', 'Slack was not connected. You can try again from Alerts.');
+  if (!oauthStates.consume(url.searchParams.get('state'))) return page(res, 400, 'Link expired', 'Start again from Alerts > Add to Slack.');
+  const install = await finishInstall(config.slackApp, url.searchParams.get('code') ?? '');
+  await serial(async () => {
+    const s = await store.load();
+    s.slackInstalls = upsertInstall(s.slackInstalls ?? [], install);
+    await store.save(s);
+  });
+  log(`slack installed in ${install.teamName}`);
+  await sendDm(install, '✅ Sweetspot is connected. Glucose alerts will arrive here.').catch((e) => log(`slack welcome failed: ${e.message}`));
+  return page(res, 200, `Connected to ${install.teamName}`, 'Check Slack: Sweetspot just sent you a message. Alerts will arrive there too.');
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://local');
   try {
     if (url.pathname === '/health') return json(res, 200, { ok: true });
+    if (req.method === 'GET' && url.pathname === '/slack/oauth/callback') {
+      return await slackCallback(url, res).catch((e) => {
+        log(`slack install failed: ${e.message}`);
+        page(res, 500, 'Could not connect', 'Slack did not finish connecting. Try again from Alerts.');
+      });
+    }
     if (!url.pathname.startsWith('/api/')) return await serveStatic(url.pathname, res);
     if (!authorized(req)) return json(res, 401, { error: 'Wrong app password' });
 
@@ -110,7 +142,10 @@ const server = createServer(async (req, res) => {
       const s = await store.load();
       return json(res, 200, {
         latest: s.latest, open: s.engine.open, settings: s.settings, events: s.events, lastError: s.lastError,
-        channels: { slack: Boolean(config.slack), whatsapp: Boolean(config.whatsapp) },
+        channels: { slack: Boolean(config.slack) || (s.slackInstalls ?? []).length > 0, whatsapp: Boolean(config.whatsapp) },
+        // Names only: the bot tokens stay on the server.
+        slackApp: Boolean(config.slackApp),
+        slackWorkspaces: (s.slackInstalls ?? []).map((i) => ({ teamId: i.teamId, userId: i.userId, teamName: i.teamName, installedAt: i.installedAt })),
       });
     }
     if (req.method === 'GET' && url.pathname === '/api/graph') {
@@ -137,6 +172,22 @@ const server = createServer(async (req, res) => {
         return s.settings;
       });
       return json(res, 200, settings);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/slack/install') {
+      if (!config.slackApp) return json(res, 400, { error: 'Add to Slack is not set up on the server yet' });
+      return json(res, 200, { url: installUrl(config.slackApp, oauthStates.create()) });
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/slack/install') {
+      const { teamId, userId } = await body(req);
+      const removed = await serial(async () => {
+        const s = await store.load();
+        const gone = (s.slackInstalls ?? []).filter((i) => i.teamId === teamId && i.userId === userId);
+        s.slackInstalls = (s.slackInstalls ?? []).filter((i) => !gone.includes(i));
+        await store.save(s);
+        return gone;
+      });
+      await Promise.all(removed.map((i) => revoke(i)));
+      return json(res, 200, { ok: true, removed: removed.length });
     }
     if (req.method === 'POST' && url.pathname === '/api/test') {
       const { channel } = await body(req);

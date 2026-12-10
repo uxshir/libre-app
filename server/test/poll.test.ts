@@ -7,7 +7,7 @@ import { pollOnce } from '../src/poll.js';
 import { FileStore } from '../src/store.js';
 import type { Config } from '../src/config.js';
 
-const config: Config = { libre: { email: 'a', password: 'b' }, pollSeconds: 60, stateFile: '', port: 0, slack: null, whatsapp: null };
+const config: Config = { libre: { email: 'a', password: 'b' }, pollSeconds: 60, stateFile: '', port: 0, slack: null, slackApp: null, whatsapp: null };
 
 function fakeClient(values: number[], opts: { failAuthOnce?: boolean } = {}) {
   let i = 0, logins = 0, failed = false;

@@ -30,7 +30,7 @@ body{color:var(--ink);font:16px/1.4 var(--sans);-webkit-font-smoothing:antialias
 button,input{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--lilac);outline-offset:2px}
-.app{position:relative;height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;
+.app{position:relative;height:var(--app-h,100dvh);max-width:480px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;
 background:radial-gradient(130% 55% at 50% 12%,rgba(112,48,210,.45),rgba(40,16,80,.16) 45%,transparent 70%),var(--bg)}
 @media(min-width:600px){body{display:grid;place-items:center;background:#111016}.app{height:min(900px,calc(100dvh - 48px));width:420px;border-radius:44px;box-shadow:0 0 0 10px #1d1b24,0 30px 80px rgba(0,0,0,.6)}}
 main{flex:1;overflow-y:auto;scrollbar-width:none;padding:calc(var(--sat) + 12px) 16px 24px;overscroll-behavior:contain}
@@ -73,9 +73,10 @@ h1{margin:0;padding:6px 4px 0;font-size:34px;font-weight:600;letter-spacing:-.02
 .sw[aria-checked=true]{background:var(--violet)}.sw[aria-checked=true]::after{transform:translateX(20px)}
 .ch{width:30px;height:30px;border-radius:8px;flex:none}
 .link{color:var(--lilac);font-size:15px;font-weight:500;padding:8px 0}
+.addslack{display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 16px 14px;height:44px;width:calc(100% - 32px);border-radius:12px;background:#fff;color:#1D1C1D;font-size:15px;font-weight:600}
 input[type=range]{width:100%;accent-color:var(--violet);height:28px}
-nav{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 0 calc(var(--sab) + 6px);background:rgba(16,14,22,.86);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-top:1px solid rgba(255,255,255,.06)}
-nav button{height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:500;color:#6E6A80}
+nav{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 0 max(10px,calc(var(--sab) - 8px));background:rgba(16,14,22,.86);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-top:1px solid rgba(255,255,255,.06)}
+nav button{padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:500;color:#6E6A80}
 nav button[aria-current=page]{color:var(--lilac)}
 .toast{position:absolute;left:16px;right:16px;bottom:calc(var(--sab) + 80px);padding:12px 16px;border-radius:16px;background:rgba(40,36,52,.96);font-size:15px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
 .toast.on{opacity:1;transform:none}
@@ -139,6 +140,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 <div class="card">
 <div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:#25D366"></span><div class="t"><span>WhatsApp</span><button class="link" data-test="whatsapp" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-channel="whatsapp" aria-label="WhatsApp"></button></div>
 <div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:#611F69"></span><div class="t"><span>Slack</span><button class="link" data-test="slack" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-channel="slack" aria-label="Slack"></button></div>
+<div id="slackWs"></div>
 <div style="padding:12px 16px 14px;border-top:1px solid var(--line)"><div style="font-size:15px">Send after it has been on for</div>
 <div class="seg" id="esc" role="group" aria-label="Delay" style="background:rgba(255,255,255,.08);border-radius:12px;margin-top:8px"></div></div>
 </div>
@@ -183,7 +185,7 @@ function demoData(){
   for(let i=0;i<=288;i++){let v=112+9*Math.sin(i/19)+5*Math.sin(i/6.1)+bump(i,70,115)+bump(i,217,70)+bump(i,282,95);if(i>140&&i<175)v-=60*Math.sin((i-140)/35*Math.PI);a.push(v)}
   const d=142-a[288];for(let i=252;i<=288;i++)a[i]+=d*(i-252)/36;
   const pts=a.map((v,i)=>({value:Math.round(v),at:new Date(now-(288-i)*300000).toISOString()}));
-  return{history:pts,latest:{...pts[288],trend:'rising'},meals:[70,217,282].map(i=>pts[i].at),sensorStartedAt:new Date(now-5*864e5).toISOString(),
+  return{slackApp:true,slackWorkspaces:[{teamId:'T1',userId:'U1',teamName:'Office'}],history:pts,latest:{...pts[288],trend:'rising'},meals:[70,217,282].map(i=>pts[i].at),sensorStartedAt:new Date(now-5*864e5).toISOString(),
     events:[{at:new Date(now-120*6e4).toISOString(),kind:'resolved',text:'high ended',channels:[]},{at:new Date(now-158*6e4).toISOString(),kind:'high',text:'🟠 High: 186 mg/dL (+1.4/min)',channels:['slack','whatsapp']},{at:new Date(now-620*6e4).toISOString(),kind:'low',text:'🔴 Low: 66 mg/dL',channels:['whatsapp']}]};
 }
 async function api(path,opts={}){
@@ -198,7 +200,7 @@ async function load(){
   if(state.demo){Object.assign(state,demoData());render();return}
   try{
     const s=await api('/api/status');
-    state.settings={...DEFAULTS,...s.settings};state.events=s.events||[];state.serverError=s.lastError;
+    state.settings={...DEFAULTS,...s.settings};state.events=s.events||[];state.serverError=s.lastError;state.slackApp=!!s.slackApp;state.slackWorkspaces=s.slackWorkspaces||[];
     try{const g=await api('/api/graph');state.history=g.history;state.latest=g.latest?{...g.latest,trend:s.latest?.trend||g.latest.trend}:s.latest;state.sensorStartedAt=g.sensorStartedAt}
     catch(e){state.latest=s.latest;if(e.message!=='auth')toast(e.message)}
     render();
@@ -285,8 +287,14 @@ function renderEvents(){
   $('events').innerHTML=ev.length?ev.map(e=>{const done=e.kind==='resolved';const title=done?'Back in range':e.text;const sub=done?(NAMES[e.text.split(' ')[0]]||'Alert')+' ended':'Sent to '+e.channels.map(c=>c==='whatsapp'?'WhatsApp':'Slack').join(' and ');
   return '<div class="row"><div class="t"><span>'+esc(title)+'</span><span class="sub">'+esc(sub)+'</span></div><span class="sub mono" style="white-space:nowrap">'+esc(clock(e.at))+'</span></div>'}).join(''):'<div class="row"><span class="sub">No alerts yet. When one goes out to WhatsApp or Slack it shows here.</span></div>';
 }
+const SLACK_ICON='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#E01E5A" d="M5.1 15.1a2.1 2.1 0 1 1-2.1-2.1h2.1zm1 0a2.1 2.1 0 0 1 4.2 0v5.3a2.1 2.1 0 1 1-4.2 0z"/><path fill="#36C5F0" d="M8.9 5.1A2.1 2.1 0 1 1 11 3v2.1zm0 1a2.1 2.1 0 0 1 0 4.2H3.6a2.1 2.1 0 1 1 0-4.2z"/><path fill="#2EB67D" d="M18.9 8.9A2.1 2.1 0 1 1 21 11h-2.1zm-1 0a2.1 2.1 0 0 1-4.2 0V3.6a2.1 2.1 0 1 1 4.2 0z"/><path fill="#ECB22E" d="M15.1 18.9A2.1 2.1 0 1 1 13 21v-2.1zm0-1a2.1 2.1 0 0 1 0-4.2h5.3a2.1 2.1 0 1 1 0 4.2z"/></svg>';
+function renderSlack(){
+  const ws=state.slackWorkspaces||[];
+  $('slackWs').innerHTML=!state.slackApp?'':ws.map(w=>'<div class="row" style="padding-left:58px"><div class="t"><span>'+esc(w.teamName)+'</span><span class="sub">Alerts arrive as a direct message</span></div><button class="link" data-disconnect="'+esc(w.teamId)+'|'+esc(w.userId)+'" style="color:var(--mute)">Disconnect</button></div>').join('')
+    +'<button class="addslack" id="addslack">'+SLACK_ICON+(ws.length?'Add another workspace':'Add to Slack')+'</button>';
+}
 function renderSettings(){
-  const S=state.settings;
+  const S=state.settings;renderSlack();
   $('s-low').textContent=S.low;$('s-high').textContent=S.high;$('s-repeat').textContent=S.repeatAfterMinutes+'m';
   document.querySelectorAll('[data-toggle]').forEach(b=>{const k=b.dataset.toggle;b.setAttribute('aria-checked',String(k==='stale'?S.staleAfterMinutes>0:S[k]))});
   document.querySelectorAll('[data-channel]').forEach(b=>b.setAttribute('aria-checked',String(S.channels[b.dataset.channel])));
@@ -300,6 +308,10 @@ $('v-alerts').addEventListener('click',e=>{
   else if(b.dataset.toggle){const k=b.dataset.toggle;if(k==='stale')S.staleAfterMinutes=S.staleAfterMinutes>0?0:20;else S[k]=!S[k];saveSettings()}
   else if(b.dataset.channel){S.channels[b.dataset.channel]=!S.channels[b.dataset.channel];saveSettings()}
   else if(b.dataset.m){S.escalateAfterMinutes=Number(b.dataset.m);saveSettings()}
+  else if(b.id==='addslack'){if(state.demo)return toast('Connect the server to add Slack');api('/api/slack/install',{method:'POST'}).then(r=>{location.href=r.url}).catch(e=>e.message!=='auth'&&toast(e.message))}
+  else if(b.dataset.disconnect){const[teamId,userId]=b.dataset.disconnect.split('|');const w=(state.slackWorkspaces||[]).find(x=>x.teamId===teamId&&x.userId===userId);if(!confirm('Stop sending alerts to '+(w?w.teamName:'this workspace')+'?'))return;
+    if(state.demo){state.slackWorkspaces=state.slackWorkspaces.filter(x=>x!==w);return renderSlack()}
+    api('/api/slack/install',{method:'DELETE',body:JSON.stringify({teamId,userId})}).then(()=>{state.slackWorkspaces=state.slackWorkspaces.filter(x=>x!==w);renderSlack();toast('Disconnected')}).catch(e=>e.message!=='auth'&&toast(e.message))}
   else if(b.dataset.test){if(state.demo)return toast('Connect the server to send a test');api('/api/test',{method:'POST',body:JSON.stringify({channel:b.dataset.test})}).then(()=>toast('Test sent')).catch(e=>e.message!=='auth'&&toast(e.message))}
 });
 
@@ -314,6 +326,11 @@ document.querySelector('nav').addEventListener('click',e=>{const t=e.target.clos
 $('logbtn').addEventListener('click',()=>go('log'));
 $('refresh').addEventListener('click',load);
 window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['home','log','alerts'].includes(t))go(t)});
+// Coming back from Slack (or from the background): refresh what's connected.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+// Home-screen app on iPhone: use the full screen height, since 100dvh can come up short by the status bar there.
+function fitStandalone(){if(!navigator.standalone)return;const portrait=innerHeight>=innerWidth;const h=Math.max(innerHeight,portrait?screen.height:screen.width);document.documentElement.style.setProperty('--app-h',h+'px')}
+fitStandalone();addEventListener('resize',fitStandalone);
 const first=location.hash.slice(1);if(['log','alerts'].includes(first))go(first);
 
 if(location.protocol==='file:'||new URLSearchParams(location.search).has('demo'))state.demo=true;

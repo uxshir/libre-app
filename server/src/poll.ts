@@ -3,6 +3,7 @@ import { evaluate, type Channel, type Outgoing } from './engine.js';
 import type { Config } from './config.js';
 import { sendSlack } from './notifiers/slack.js';
 import { sendWhatsApp } from './notifiers/whatsapp.js';
+import { sendDm, type SlackInstall } from './slackApp.js';
 import type { FileStore, Saved } from './store.js';
 
 export interface PollDeps {
@@ -20,9 +21,29 @@ export interface PollResult {
   errors: string[];
 }
 
-export function defaultSenders(config: Config): Partial<Record<Channel, (text: string) => Promise<void>>> {
+/** Slack goes to the configured webhooks/bot and to every "Add to Slack" install. Fails only if nothing arrived. */
+export function slackSender(config: Config, installs: () => Promise<SlackInstall[]>, fetchImpl: typeof fetch = fetch) {
+  return async (text: string) => {
+    const targets: { name: string; send: () => Promise<void> }[] = [];
+    if (config.slack) targets.push({ name: 'webhooks', send: () => sendSlack(config.slack!, text, fetchImpl) });
+    for (const i of await installs()) targets.push({ name: i.teamName, send: () => sendDm(i, text, fetchImpl) });
+    if (!targets.length) throw new Error('Slack is not connected yet. Tap Add to Slack in Alerts.');
+    const failures: string[] = [];
+    for (const t of targets) {
+      try {
+        await t.send();
+      } catch (e) {
+        failures.push(`${t.name}: ${(e as Error).message}`);
+      }
+    }
+    if (failures.length === targets.length) throw new Error(failures.join('; '));
+    if (failures.length) console.error(`Slack partly failed: ${failures.join('; ')}`);
+  };
+}
+
+export function defaultSenders(config: Config, installs: () => Promise<SlackInstall[]> = async () => []): Partial<Record<Channel, (text: string) => Promise<void>>> {
   return {
-    ...(config.slack ? { slack: (t: string) => sendSlack(config.slack!, t) } : {}),
+    ...(config.slack || config.slackApp ? { slack: slackSender(config, installs) } : {}),
     ...(config.whatsapp ? { whatsapp: (t: string) => sendWhatsApp(config.whatsapp!, t) } : {}),
   };
 }

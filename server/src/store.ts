@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Session } from '@libre-app/libre';
+import type { SlackInstall } from './slackApp.js';
 import { DEFAULT_SETTINGS, EMPTY_STATE, type AlertSettings, type EngineState } from './engine.js';
 
 export interface Saved {
@@ -12,9 +13,11 @@ export interface Saved {
   /** Recent alert events for the Log screen, newest first. */
   events: { at: string; kind: string; text: string; channels: string[] }[];
   lastError: { at: string; message: string } | null;
+  /** Workspaces where someone tapped Add to Slack. Holds bot tokens: never send these to the browser. */
+  slackInstalls: SlackInstall[];
 }
 
-export const EMPTY: Saved = { engine: EMPTY_STATE, settings: DEFAULT_SETTINGS, session: null, patientId: null, latest: null, events: [], lastError: null };
+export const EMPTY: Saved = { engine: EMPTY_STATE, settings: DEFAULT_SETTINGS, session: null, patientId: null, latest: null, events: [], lastError: null, slackInstalls: [] };
 
 /** Small JSON file store. Writes atomically so a crash can't leave half a file. */
 export class FileStore {

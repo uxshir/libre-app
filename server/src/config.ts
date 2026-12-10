@@ -1,5 +1,6 @@
 import type { SlackConfig } from './notifiers/slack.js';
 import type { WhatsAppConfig } from './notifiers/whatsapp.js';
+import type { SlackAppConfig } from './slackApp.js';
 
 export interface Config {
   /** Null until LIBRE_EMAIL and LIBRE_PASSWORD are set; the server still runs so Slack/WhatsApp can be tested. */
@@ -9,6 +10,8 @@ export interface Config {
   port: number;
   apiToken?: string;
   slack: SlackConfig | null;
+  /** "Add to Slack" app. Null until SLACK_CLIENT_ID and SLACK_CLIENT_SECRET are set. */
+  slackApp: SlackAppConfig | null;
   whatsapp: WhatsAppConfig | null;
 }
 
@@ -39,6 +42,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         templateLanguage: env.WHATSAPP_TEMPLATE_LANGUAGE || undefined,
       }
     : null;
+  // Railway sets RAILWAY_PUBLIC_DOMAIN by itself once the service has a domain.
+  const publicUrl = env.PUBLIC_URL || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : '');
+  const slackApp = env.SLACK_CLIENT_ID && env.SLACK_CLIENT_SECRET
+    ? { clientId: env.SLACK_CLIENT_ID, clientSecret: env.SLACK_CLIENT_SECRET, publicUrl: publicUrl || need(env, 'PUBLIC_URL') }
+    : null;
   return {
     libre: env.LIBRE_EMAIL && env.LIBRE_PASSWORD ? {
       email: env.LIBRE_EMAIL,
@@ -54,6 +62,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     // Required: without it anyone with the URL could read your glucose data.
     apiToken: need(env, 'API_TOKEN'),
     slack,
+    slackApp,
     whatsapp,
   };
 }
