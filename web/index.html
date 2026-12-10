@@ -56,7 +56,12 @@ main::-webkit-scrollbar{display:none}
 .seg button{height:32px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:500;color:#A9A4BC;white-space:nowrap}
 .seg button[aria-pressed=true]{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
 .pill{height:40px;padding:0 16px;border-radius:20px;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:500}
-.fig{position:relative;height:220px}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig{position:relative;height:220px;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.tip{position:absolute;left:0;top:0;z-index:2;display:none;flex-direction:column;align-items:center;padding:5px 10px 6px;border-radius:12px;pointer-events:none;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.tip.on{display:flex}
+.tip b{font-size:20px;font-weight:400;letter-spacing:-.02em;line-height:1.1;background:linear-gradient(180deg,#fff 30%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tip b.low{background-image:linear-gradient(180deg,#FFD6DE,#FF5C7A)}
+.tip span{font:10px/1.2 var(--mono);color:#9A96AC;white-space:nowrap}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
 .insight{border-radius:24px;padding:16px;display:flex;gap:14px;align-items:center;background:rgba(28,26,36,.82)}
 .insight .ic{width:48px;height:48px;flex:none;border-radius:24px;background:#000;display:grid;place-items:center}
@@ -111,7 +116,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 <div class="glass seg" id="ranges" role="group" aria-label="Graph range"></div>
 <button class="glass pill" id="logbtn"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="#F4F2FA" stroke-width="2" stroke-linecap="round"/></svg>Log</button>
 </div>
-<div class="fig" id="fig"><svg id="chart" role="img" aria-label="Glucose graph"></svg></div>
+<div class="fig" id="fig"><svg id="chart" role="img" aria-label="Glucose graph. Touch to see past values."></svg><div class="tip" id="tip" aria-live="polite"></div></div>
 <div class="ticks mono" id="ticks"></div>
 </div>
 <div class="glass insight"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" id="insightArrow"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="#F4F2FA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
@@ -271,6 +276,19 @@ function drawChart(){
   '<path d="'+line+'" fill="none" stroke="url(#gl)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>'+
   '<circle cx="'+lx+'" cy="'+ly+'" r="15" fill="rgba(240,107,255,.18)"/><circle cx="'+lx+'" cy="'+ly+'" r="6" fill="#F06BFF" stroke="#fff" stroke-width="2"/>'+
   meals.map(mx=>'<g transform="translate('+(mx-17)+' '+(H-36)+')"><rect width="34" height="34" rx="17" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.08)"/><path transform="translate(9 9) scale(.67)" d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 3-3 6s1 4 3 4v8" fill="none" stroke="#F4F2FA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>').join('');
+  state.geo={t0,t1,pts};
+  // Scrub: dashed cursor, dot and a small glass bubble with the value at that time.
+  const sc=state.scrub&&Date.parse(state.scrub.at)>=t0?state.scrub:null,tip=$('tip');
+  if(sc){
+    const sx=x(Date.parse(sc.at)),sy=y(sc.value),col=sc.value<S.low?'#FF5C7A':sc.value>S.high?'#F3A6FF':'#C7B3FF';
+    svg.insertAdjacentHTML('beforeend','<line x1="'+sx+'" x2="'+sx+'" y1="0" y2="'+PH+'" stroke="rgba(255,255,255,.55)" stroke-width="1.2" stroke-dasharray="3 4"/>'+
+      '<circle cx="'+sx+'" cy="'+sy+'" r="13" fill="rgba(255,255,255,.12)"/><circle cx="'+sx+'" cy="'+sy+'" r="6" fill="'+col+'" stroke="#fff" stroke-width="2"/>');
+    tip.innerHTML='<b class="'+(sc.value<S.low?'low':'')+'">'+Math.round(sc.value)+'</b><span>'+esc(clock(sc.at))+'</span>';
+    tip.classList.add('on');
+    const w=tip.offsetWidth,h=tip.offsetHeight;
+    tip.style.left=Math.min(W-w,Math.max(0,sx-w/2))+'px';
+    tip.style.top=(sy-h-16<-24?sy+16:sy-h-16)+'px';
+  }else{state.scrub=null;tip.classList.remove('on')}
   const n=W<340?3:4;$('ticks').innerHTML=Array.from({length:n},(_,k)=>k===n-1?'<span>Now</span>':'<span>'+esc(clock(new Date(t0+k*(t1-t0)/(n-1)).toISOString()))+'</span>').join('');
 }
 const ro=new ResizeObserver(drawChart);ro.observe(fig);
@@ -338,6 +356,18 @@ fitStandalone();addEventListener('resize',fitStandalone);
 // iOS can ignore user-scalable=no, so block pinch gestures directly.
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+// ---------- graph scrub: touch or drag to see a past value; tap anywhere else to hide ----------
+let scrubbing=false;
+function scrubAt(clientX){
+  const g=state.geo;if(!g||!g.pts.length)return;
+  const r=fig.getBoundingClientRect(),t=g.t0+((clientX-r.left)/r.width)*(g.t1-g.t0);
+  let best=g.pts[0];for(const p of g.pts)if(Math.abs(Date.parse(p.at)-t)<Math.abs(Date.parse(best.at)-t))best=p;
+  if(state.scrub!==best){state.scrub=best;drawChart()}
+}
+fig.addEventListener('pointerdown',e=>{scrubbing=true;fig.setPointerCapture(e.pointerId);scrubAt(e.clientX)});
+fig.addEventListener('pointermove',e=>{if(scrubbing)scrubAt(e.clientX)});
+fig.addEventListener('pointerup',()=>{scrubbing=false});fig.addEventListener('pointercancel',()=>{scrubbing=false});
+document.addEventListener('pointerdown',e=>{if(state.scrub&&!e.target.closest('#fig')){state.scrub=null;drawChart()}});
 const first=location.hash.slice(1);if(['log','alerts'].includes(first))go(first);
 
 if(location.protocol==='file:'||new URLSearchParams(location.search).has('demo'))state.demo=true;
