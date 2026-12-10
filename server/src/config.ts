@@ -19,8 +19,16 @@ function need(env: NodeJS.ProcessEnv, key: string): string {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const slack = env.SLACK_WEBHOOK_URL || env.SLACK_BOT_TOKEN
-    ? { webhookUrl: env.SLACK_WEBHOOK_URL, botToken: env.SLACK_BOT_TOKEN, userId: env.SLACK_USER_ID }
+  const slack = env.SLACK_WEBHOOK_URL || env.SLACK_WEBHOOK_URL_2 || env.SLACK_BOT_TOKEN
+    ? {
+        // Comma-separated for several channels, plus SLACK_WEBHOOK_URL_2, _3... if that's easier to manage.
+        webhookUrls: [env.SLACK_WEBHOOK_URL ?? '', ...Object.keys(env).filter((k) => /^SLACK_WEBHOOK_URL_\d+$/.test(k)).sort().map((k) => env[k] ?? '')]
+          .flatMap((v) => v.split(','))
+          .map((v) => v.trim())
+          .filter(Boolean),
+        botToken: env.SLACK_BOT_TOKEN,
+        userId: env.SLACK_USER_ID,
+      }
     : null;
   const whatsapp = env.WHATSAPP_TOKEN
     ? {
