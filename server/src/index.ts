@@ -136,7 +136,7 @@ const server = createServer(async (req, res) => {
       });
     }
     if (!url.pathname.startsWith('/api/')) return await serveStatic(url.pathname, res);
-    if (!authorized(req)) return json(res, 401, { error: 'Wrong app password' });
+    if (!authorized(req)) return json(res, 401, { error: 'Wrong password' });
 
     if (req.method === 'GET' && url.pathname === '/api/status') {
       const s = await store.load();
@@ -193,7 +193,7 @@ const server = createServer(async (req, res) => {
       const { channel } = await body(req);
       const send = senders[channel as Channel];
       if (!send) return json(res, 400, { error: `${channel} is not set up on the server` });
-      await send('✅ Test from your glucose app. Alerts will arrive here.');
+      await send('✅ Test from Sweetspot. Alerts will arrive here.');
       return json(res, 200, { ok: true });
     }
     return json(res, 404, { error: 'Not found' });
