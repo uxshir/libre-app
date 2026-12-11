@@ -130,9 +130,8 @@ nav button[aria-current=page]{color:var(--lilac)}
 <div class="status" id="status">&nbsp;</div>
 </div>
 <div>
-<div class="bar" style="margin-bottom:10px">
+<div class="bar" style="margin-bottom:10px;justify-content:center">
 <div class="glass seg" id="ranges" role="group" aria-label="Graph range"></div>
-<button class="glass pill" id="logbtn"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="#F4F2FA" stroke-width="2" stroke-linecap="round"/></svg>Log</button>
 </div>
 <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Glucose graph. Touch to see past values."></svg><div class="tip" id="tip" aria-live="polite"></div></div>
 <div class="ticks mono" id="ticks"></div>
@@ -456,7 +455,7 @@ function go(tab){
   if(location.hash!=='#'+tab)history.replaceState(null,'','#'+tab);
 }
 document.querySelector('nav').addEventListener('click',e=>{const t=e.target.closest('button')?.dataset.tab;if(t)go(t)});
-$('logbtn').addEventListener('click',()=>go('log'));
+
 let sensorFlip;
 $('sensor').addEventListener('click',()=>{const s=$('sensor'),t=$('sensorTxt');if(!s.dataset.end)return;
   clearTimeout(sensorFlip);if(!s.dataset.back)s.dataset.back=t.textContent;
