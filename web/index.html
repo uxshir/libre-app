@@ -504,6 +504,10 @@ if('serviceWorker'in navigator&&location.protocol==='https:'&&!state.demo)naviga
 // Opening the app from an alert notification counts as seeing it: stops repeats and holds back Slack/WhatsApp.
 function ackFromNotification(){if(state.demo)return;api('/api/ack',{method:'POST'}).then(()=>toast('Alert seen')).catch(()=>{})}
 if(new URLSearchParams(location.search).has('ack')){history.replaceState(null,'',location.pathname);ackFromNotification()}
+// New version deployed: check when the app comes back to the front, and reload once the new worker takes over.
+if('serviceWorker'in navigator&&navigator.serviceWorker.controller){let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloaded){reloaded=true;location.reload()}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})});}
 if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.ack)ackFromNotification()});
 }
 </script>
