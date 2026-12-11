@@ -37,6 +37,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--lilac);outline-
 .app{position:relative;height:var(--app-h,100dvh);max-width:480px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;
 background:radial-gradient(130% 55% at 50% 12%,rgba(112,48,210,.45),rgba(40,16,80,.16) 45%,transparent 70%),var(--bg)}
 @media(min-width:600px){body{display:grid;place-items:center;background:#111016}.app{height:min(900px,calc(100dvh - 48px));width:420px;border-radius:44px;box-shadow:0 0 0 10px #1d1b24,0 30px 80px rgba(0,0,0,.6)}}
+.ptr{position:absolute;left:50%;top:calc(var(--sat) + 6px);width:30px;height:30px;margin-left:-15px;border-radius:15px;display:grid;place-items:center;opacity:0;pointer-events:none;z-index:5;transform:translateY(-10px)}
+.ptr svg{width:20px;height:20px}.ptr.spin svg{animation:ptrspin .8s linear infinite}@keyframes ptrspin{to{transform:rotate(360deg)}}
+#v-home.pulling{transition:none}#v-home{transition:transform .3s ease}
 main{flex:1;overflow-y:auto;scrollbar-width:none;padding:calc(var(--sat) + 12px) 16px 24px;overscroll-behavior:contain}
 main::-webkit-scrollbar{display:none}
 .view{display:none;flex-direction:column;gap:16px}.view.on{display:flex}
@@ -114,6 +117,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 </head>
 <body>
 <div class="app" id="app">
+<div class="ptr glass" id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-8 8" fill="none" stroke="#C9B8FF" stroke-width="2.2" stroke-linecap="round"/></svg></div>
 <main id="main">
 
 <section class="view on" id="v-home" aria-label="Home">
@@ -453,6 +457,18 @@ $('sensor').addEventListener('click',()=>{const s=$('sensor'),t=$('sensorTxt');i
   clearTimeout(sensorFlip);if(!s.dataset.back)s.dataset.back=t.textContent;
   t.textContent='Ends '+s.dataset.end.replace(/^\w+,\s*/,'');
   sensorFlip=setTimeout(()=>{t.textContent=s.dataset.back;delete s.dataset.back},3000);});
+// Pull to refresh on Home: pull down from the top, release past the line, and the server reads LibreLinkUp now.
+(()=>{const m=$('main'),home=$('v-home'),ind=$('ptr'),LINE=70;let y0=null,d=0,busy=false;
+  const set=(px,rot)=>{home.style.transform=px?'translateY('+px+'px)':'';ind.style.opacity=Math.min(1,px/LINE);ind.style.transform='translateY('+(Math.min(px,LINE)/2-10)+'px) rotate('+rot+'deg)'};
+  m.addEventListener('touchstart',e=>{if(busy||!home.classList.contains('on')||m.scrollTop>0||e.target.closest('.fig'))return;y0=e.touches[0].clientY;d=0},{passive:true});
+  m.addEventListener('touchmove',e=>{if(y0==null)return;const dy=e.touches[0].clientY-y0;if(dy<=0){d=0;set(0,0);return}
+    d=Math.min(110,dy*.5);home.classList.add('pulling');set(d,d*4);if(e.cancelable)e.preventDefault()},{passive:false});
+  m.addEventListener('touchend',async()=>{if(y0==null)return;y0=null;home.classList.remove('pulling');
+    if(d<LINE){d=0;set(0,0);return}
+    busy=true;set(48,0);ind.style.opacity=1;ind.classList.add('spin');
+    try{if(!state.demo)await api('/api/poll',{method:'POST'}).catch(()=>{});await load();await new Promise(r=>setTimeout(r,400))}
+    finally{ind.classList.remove('spin');d=0;set(0,0);busy=false}});
+})();
 window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['home','log','alerts'].includes(t))go(t)});
 // Coming back from Slack (or from the background): refresh what's connected.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
