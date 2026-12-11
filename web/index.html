@@ -54,7 +54,7 @@ main::-webkit-scrollbar{display:none}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .sub{font-size:13px;color:var(--mute)}
 .top{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;min-height:44px}.top>:last-child{justify-self:end}
-.sensor{height:36px;padding:0 12px;border-radius:18px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#E9E4FA;white-space:nowrap}
+.sensor svg{flex:none}.sensor{transition:width .38s cubic-bezier(.2,.8,.2,1);overflow:hidden;height:36px;padding:0 12px;border-radius:18px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#E9E4FA;white-space:nowrap}
 .round{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--lilac)}
 .hero{display:flex;flex-direction:column;align-items:center;padding-top:8px}
 .big{position:relative;font-size:clamp(96px,30vw,124px);font-weight:300;line-height:1;letter-spacing:-.05em;background:linear-gradient(180deg,#fff 20%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -130,7 +130,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 <section class="view on loading" id="v-home" aria-label="Home">
 <div class="top">
 <div style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-width:0"><span style="font-size:17px;font-weight:600">Today</span><span class="sub" style="font-size:12px" id="updated">Loading…</span></div>
-<span class="sk sksens" style="width:118px;height:36px;border-radius:18px" aria-hidden="true"></span><button class="glass sensor" id="sensor" aria-label="Sensor days left" hidden><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#C9B8FF" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="#C9B8FF"/></svg><span id="sensorTxt"></span></button>
+<span class="sk sksens" style="width:118px;height:36px;border-radius:18px" aria-hidden="true"></span><button class="glass sensor" id="sensor" aria-label="Sensor days left" hidden><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#C9B8FF" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="#C9B8FF"/></svg><span id="sensorTxt" style="transition:opacity .16s ease"></span></button>
 </div>
 <div class="skel" aria-hidden="true">
 <div style="display:flex;flex-direction:column;align-items:center;padding-top:22px"><div class="sk" style="width:176px;height:96px;border-radius:24px"></div><div class="sk" style="width:200px;height:14px;margin-top:22px;border-radius:7px"></div></div>
@@ -472,10 +472,13 @@ function go(tab){
 document.querySelector('nav').addEventListener('click',e=>{const t=e.target.closest('button')?.dataset.tab;if(t)go(t)});
 
 let sensorFlip;
+// Swap the capsule text with a soft fade while the capsule eases to its new width.
+function swapSensor(txt){const s=$('sensor'),t=$('sensorTxt');const w0=s.getBoundingClientRect().width;t.style.opacity=0;
+  setTimeout(()=>{t.textContent=txt;s.style.width='';const w1=s.getBoundingClientRect().width;s.style.width=w0+'px';s.getBoundingClientRect();s.style.width=w1+'px';setTimeout(()=>{t.style.opacity=1},120);
+    clearTimeout(s._w);s._w=setTimeout(()=>{s.style.width=''},400)},160)}
 $('sensor').addEventListener('click',()=>{const s=$('sensor'),t=$('sensorTxt');if(!s.dataset.end)return;
-  clearTimeout(sensorFlip);if(!s.dataset.back)s.dataset.back=t.textContent;
-  t.textContent='Ends '+s.dataset.end.replace(/^\w+,\s*/,'');
-  sensorFlip=setTimeout(()=>{t.textContent=s.dataset.back;delete s.dataset.back},3000);});
+  clearTimeout(sensorFlip);if(!s.dataset.back){s.dataset.back=t.textContent;swapSensor('Sensor ends '+s.dataset.end.replace(/^\w+,\s*/,''))}
+  sensorFlip=setTimeout(()=>{const b=s.dataset.back;delete s.dataset.back;swapSensor(b)},3000);});
 // Pull to refresh on Home: pull down from the top, release past the line, and the server reads LibreLinkUp now.
 (()=>{const m=$('main'),home=$('v-home'),ind=$('ptr'),LINE=70;let y0=null,d=0,busy=false;
   const set=(px,rot)=>{home.style.transform=px?'translateY('+px+'px)':'';ind.style.opacity=Math.min(1,px/LINE);ind.style.transform='translateY('+(Math.min(px,LINE)/2-10)+'px) rotate('+rot+'deg)'};
