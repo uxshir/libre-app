@@ -8,6 +8,7 @@ import { acknowledge, DEFAULT_SETTINGS, type AlertSettings, type Channel } from 
 import { loadConfig } from './config.js';
 import { defaultSenders, mergeHistory, pollOnce } from './poll.js';
 import { FileStore } from './store.js';
+import { widgetData, widgetKey } from './widget.js';
 import { finishInstall, installUrl, OAuthStates, revoke, sendDm, upsertInstall } from './slackApp.js';
 
 const config = loadConfig();
@@ -50,6 +51,15 @@ function authorized(req: IncomingMessage): boolean {
   if (!config.apiToken) return true;
   const got = Buffer.from(String(req.headers.authorization ?? '').replace(/^Bearer /, ''));
   const want = Buffer.from(config.apiToken);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
+/** The widget key opens only GET /api/widget. */
+function widgetAuthorized(req: IncomingMessage, url: URL): boolean {
+  if (authorized(req)) return true;
+  if (!config.apiToken) return false;
+  const got = Buffer.from(String(req.headers.authorization ?? '').replace(/^Bearer /, '') || url.searchParams.get('key') || '');
+  const want = Buffer.from(widgetKey(config.apiToken));
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
@@ -136,7 +146,13 @@ const server = createServer(async (req, res) => {
       });
     }
     if (!url.pathname.startsWith('/api/')) return await serveStatic(url.pathname, res);
+    if (req.method === 'GET' && url.pathname === '/api/widget') {
+      if (!widgetAuthorized(req, url)) return json(res, 401, { error: 'Wrong widget key' });
+      const s = await store.load();
+      return json(res, 200, widgetData(s.latest, s.recent ?? [], s.settings));
+    }
     if (!authorized(req)) return json(res, 401, { error: 'Wrong password' });
+    if (req.method === 'GET' && url.pathname === '/api/widget-key') return json(res, 200, { key: widgetKey(config.apiToken!) });
 
     if (req.method === 'GET' && url.pathname === '/api/status') {
       const s = await store.load();
