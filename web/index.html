@@ -80,6 +80,7 @@ main::-webkit-scrollbar{display:none}
 .a1v{display:flex;align-items:baseline;gap:10px;margin-top:12px}
 .a1v b{font-size:56px;font-weight:300;letter-spacing:-.04em;line-height:1;background:linear-gradient(180deg,#fff 20%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}.a1v b small{font-size:26px}
 .a1v b.wait{background:none;color:#5E5A6E;-webkit-text-fill-color:#5E5A6E}
+.pre{font:600 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#C9B8FF;background:rgba(155,107,255,.18);padding:3px 7px;border-radius:8px}
 .a1steps{display:flex;gap:3px;margin-top:12px}.a1steps span{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.1)}.a1steps span.on{background:var(--violet)}
 .avg{border-radius:24px;padding:20px;background:linear-gradient(120deg,#6A1BEA,#4B4FD8 50%,#2FA8DC);box-shadow:0 12px 40px rgba(106,27,234,.35)}
 h1{margin:0;padding:6px 4px 0;font-size:34px;font-weight:600;letter-spacing:-.02em}
@@ -140,7 +141,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 <div class="rleg mono" id="lowhigh"></div>
 </div>
 <div class="card a1c" id="a1c">
-<div class="capr"><span class="cap">Estimated A1c</span><span class="cap" id="a1cdays"></span></div>
+<div class="capr"><span style="display:flex;align-items:center;gap:8px" id="a1ccap"></span><span class="cap" id="a1cdays"></span></div>
 <div id="a1cbody"></div>
 </div>
 <p class="demo" id="demoNote" hidden>Sample data. Connect the server to see your own readings.</p>
@@ -214,7 +215,7 @@ function demoData(){
   for(let i=0;i<=288;i++){let v=112+9*Math.sin(i/19)+5*Math.sin(i/6.1)+bump(i,70,115)+bump(i,217,70)+bump(i,282,95);if(i>140&&i<175)v-=60*Math.sin((i-140)/35*Math.PI);a.push(v)}
   const d=142-a[288];for(let i=252;i<=288;i++)a[i]+=d*(i-252)/36;
   const pts=a.map((v,i)=>({value:Math.round(v),at:new Date(now-(288-i)*300000).toISOString()}));
-  return{a1c:{ready:true,days:21,pct:6.4,mmol:46},slackApp:true,slackWorkspaces:[{teamId:'T1',userId:'U1',teamName:'Office'}],history:pts,latest:{...pts[288],trend:'rising'},meals:[70,217,282].map(i=>pts[i].at),sensorStartedAt:new Date(now-5*864e5).toISOString(),
+  return{a1c:{pct:6.6,mmol:49,days:2,preliminary:true,need:14,readyOn:new Date(now+12*864e5).toISOString().slice(0,10)},slackApp:true,slackWorkspaces:[{teamId:'T1',userId:'U1',teamName:'Office'}],history:pts,latest:{...pts[288],trend:'rising'},meals:[70,217,282].map(i=>pts[i].at),sensorStartedAt:new Date(now-5*864e5).toISOString(),
     events:[{at:new Date(now-120*6e4).toISOString(),kind:'resolved',text:'high ended',channels:[]},{at:new Date(now-158*6e4).toISOString(),kind:'high',text:'🟠 High: 186 mg/dL (+1.4/min)',channels:['slack','whatsapp']},{at:new Date(now-620*6e4).toISOString(),kind:'low',text:'🔴 Low: 66 mg/dL',channels:['whatsapp']}]};
 }
 async function api(path,opts={}){
@@ -341,14 +342,14 @@ function renderStats(){
 }
 function renderA1c(){
   const a=state.a1c;if(!a){$('a1c').hidden=true;return}$('a1c').hidden=false;
-  if(a.ready){
-    $('a1cdays').textContent='Based on '+a.days+' days';
-    $('a1cbody').innerHTML='<div class="a1v"><b>'+a.pct.toFixed(1)+'<small>%</small></b><span class="sub mono">'+a.mmol+' mmol/mol</span></div><div class="sub" style="margin-top:8px">From your average glucose over the days Sweetspot has data for. A lab test is still the real number.</div>';
-  }else{
-    const left=a.need-a.days;
-    $('a1cdays').textContent='Day '+a.days+' of '+a.need;
-    $('a1cbody').innerHTML='<div class="a1v"><b class="wait">–.–<small>%</small></b></div><div class="a1steps">'+Array.from({length:a.need},(_,i)=>'<span'+(i<a.days?' class="on"':'')+'></span>').join('')+'</div><div class="sub" style="margin-top:10px">An estimate needs about 2 weeks of readings. Ready in '+left+' day'+(left===1?'':'s')+'.</div>';
-  }
+  const tag=a.preliminary&&a.pct!=null?'<span class="pre">Preliminary</span>':'';
+  $('a1ccap').innerHTML='<span class="cap">Estimated A1c</span>'+tag;
+  $('a1cdays').textContent=a.days?(a.preliminary?a.days+' day'+(a.days===1?'':'s'):'Based on '+a.days+' days'):'';
+  if(a.pct==null){$('a1cbody').innerHTML='<div class="sub" style="margin-top:10px">Appears after the first readings come in.</div>';return}
+  const ready=a.readyOn?new Date(a.readyOn+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric'}):'';
+  const note=a.preliminary?'Based on '+a.days+' day'+(a.days===1?'':'s')+' so far. It gets more accurate each day and settles after 2 weeks'+(ready?', on '+ready:'')+'.'
+    :'From your average glucose over the days Sweetspot has data for. A lab test is still the real number.';
+  $('a1cbody').innerHTML='<div class="a1v"><b>'+a.pct.toFixed(1)+'<small>%</small></b><span class="sub mono">'+a.mmol+' mmol/mol</span></div><div class="sub" style="margin-top:8px">'+note+'</div>';
 }
 function renderEvents(){
   const ev=state.events;

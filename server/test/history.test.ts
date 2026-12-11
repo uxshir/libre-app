@@ -12,14 +12,14 @@ describe('daily history and estimated A1c', () => {
     expect(addToDays(many, 1, new Date('2027-01-01T00:00:00Z'))).toHaveLength(90);
   });
 
-  it('waits for 14 full days, then gives GMI', () => {
+  it('gives a preliminary value early, settled after 14 full days', () => {
     const day = (i: number, mean: number): DayTotal => ({ day: `2026-11-${String(i + 1).padStart(2, '0')}`, sum: mean * 1440, count: 1440 });
-    expect(estimateA1c(Array.from({ length: 5 }, (_, i) => day(i, 140)))).toEqual({ ready: false, days: 5, need: 14 });
-    const r = estimateA1c(Array.from({ length: 14 }, (_, i) => day(i, 140)));
-    expect(r).toMatchObject({ ready: true, days: 14, pct: 6.7, mean: 140, mmol: 50 });
+    expect(estimateA1c([])).toMatchObject({ pct: null, days: 0 });
+    expect(estimateA1c(Array.from({ length: 2 }, (_, i) => day(i, 140)))).toMatchObject({ pct: 6.7, days: 2, preliminary: true, readyOn: '2026-11-15' });
+    expect(estimateA1c(Array.from({ length: 14 }, (_, i) => day(i, 140)))).toMatchObject({ pct: 6.7, days: 14, preliminary: false, mean: 140, mmol: 50 });
   });
 
-  it('ignores days with too few readings', () => {
-    expect(estimateA1c([{ day: '2026-11-01', sum: 100, count: 1 }])).toEqual({ ready: false, days: 0, need: 14 });
+  it('a short day still counts toward the early value but not toward settling', () => {
+    expect(estimateA1c([{ day: '2026-11-01', sum: 100, count: 1 }])).toMatchObject({ pct: 5.7, days: 1, preliminary: true });
   });
 });
