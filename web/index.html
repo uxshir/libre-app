@@ -80,6 +80,7 @@ main::-webkit-scrollbar{display:none}
 .a1v{display:flex;align-items:baseline;gap:10px;margin-top:12px}
 .a1v b{font-size:56px;font-weight:300;letter-spacing:-.04em;line-height:1;background:linear-gradient(180deg,#fff 20%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}.a1v b small{font-size:26px}
 .a1v b.wait{background:none;color:#5E5A6E;-webkit-text-fill-color:#5E5A6E}
+@keyframes spin{to{transform:rotate(360deg)}}#refresh.spin svg{animation:spin .8s linear infinite}
 .pre{font:600 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#C9B8FF;background:rgba(155,107,255,.18);padding:3px 7px;border-radius:8px}
 .a1steps{display:flex;gap:3px;margin-top:12px}.a1steps span{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.1)}.a1steps span.on{background:var(--violet)}
 .avg{border-radius:24px;padding:20px;background:linear-gradient(120deg,#6A1BEA,#4B4FD8 50%,#2FA8DC);box-shadow:0 12px 40px rgba(106,27,234,.35)}
@@ -432,7 +433,10 @@ function go(tab){
 }
 document.querySelector('nav').addEventListener('click',e=>{const t=e.target.closest('button')?.dataset.tab;if(t)go(t)});
 $('logbtn').addEventListener('click',()=>go('log'));
-$('refresh').addEventListener('click',load);
+$('refresh').addEventListener('click',async()=>{
+  const b=$('refresh');if(b.classList.contains('spin'))return;b.classList.add('spin');
+  try{if(!state.demo)await api('/api/poll',{method:'POST'}).catch(()=>{});await load();await new Promise(r=>setTimeout(r,400))}finally{b.classList.remove('spin')}
+});
 window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['home','log','alerts'].includes(t))go(t)});
 // Coming back from Slack (or from the background): refresh what's connected.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});

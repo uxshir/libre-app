@@ -70,6 +70,7 @@ async function tick() {
 }
 
 let graphCache: { at: number; data: GraphResult } | null = null;
+let lastManualPoll = 0;
 async function graph(): Promise<GraphResult> {
   if (graphCache && Date.now() - graphCache.at < 60_000) return graphCache.data;
   const saved = await store.load();
@@ -241,6 +242,15 @@ const server = createServer(async (req, res) => {
       });
       await Promise.all(removed.map((i) => revoke(i)));
       return json(res, 200, { ok: true, removed: removed.length });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/poll') {
+      // Refresh button: read the sensor now instead of waiting for the next minute (at most every 15 s).
+      if (Date.now() - lastManualPoll > 15_000) {
+        lastManualPoll = Date.now();
+        graphCache = null;
+        await tick();
+      }
+      return json(res, 200, { ok: true });
     }
     if (req.method === 'GET' && url.pathname === '/api/push/key') return json(res, 200, { key: (await vapid()).publicKey });
     if (req.method === 'POST' && url.pathname === '/api/push/subscribe') {
