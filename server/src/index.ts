@@ -9,6 +9,7 @@ import { loadConfig } from './config.js';
 import { defaultSenders, mergeHistory, pollOnce } from './poll.js';
 import { FileStore } from './store.js';
 import { widgetData, widgetKey } from './widget.js';
+import { estimateA1c } from './history.js';
 import { cleanSub, makeVapid, sendPush, TITLES, upsertSub, type PushMessage } from './push.js';
 import type { Outgoing } from './engine.js';
 import type { Saved } from './store.js';
@@ -195,6 +196,7 @@ const server = createServer(async (req, res) => {
         // Names only: the bot tokens stay on the server.
         slackApp: Boolean(config.slackApp),
         pushDevices: (s.pushSubs ?? []).length,
+        a1c: estimateA1c(s.days ?? []),
         slackWorkspaces: (s.slackInstalls ?? []).map((i) => ({ teamId: i.teamId, userId: i.userId, teamName: i.teamName, installedAt: i.installedAt })),
       });
     }

@@ -5,6 +5,7 @@ import { sendSlack } from './notifiers/slack.js';
 import { sendWhatsApp } from './notifiers/whatsapp.js';
 import { sendDm, type SlackInstall } from './slackApp.js';
 import type { FileStore, Saved } from './store.js';
+import { addToDays } from './history.js';
 
 export interface PollDeps {
   config: Config;
@@ -126,7 +127,12 @@ export async function pollOnce(deps: PollDeps): Promise<PollResult> {
 
   if (reading) {
     saved.latest = { value: reading.value, at: reading.at.toISOString(), trend: reading.trend };
+    // First run with history: seed today's totals from the last 24 h already kept.
+    if (!(saved.days ?? []).length) for (const r of saved.recent ?? []) saved.days = addToDays(saved.days ?? [], r.value, new Date(r.at));
+    const before = (saved.recent ?? []).length ? saved.recent[saved.recent.length - 1].at : null;
     saved.recent = addRecent(saved.recent ?? [], { value: reading.value, at: saved.latest.at }, now);
+    // Count each new reading once in the daily totals.
+    if (!before || Date.parse(saved.latest.at) > Date.parse(before)) saved.days = addToDays(saved.days ?? [], reading.value, reading.at);
   }
 
   const result = evaluate(saved.engine, reading, now, saved.settings);

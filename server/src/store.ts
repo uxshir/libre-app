@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import type { Session } from '@libre-app/libre';
 import type { SlackInstall } from './slackApp.js';
 import type { PushSub, VapidKeys } from './push.js';
+import type { DayTotal } from './history.js';
 import { DEFAULT_SETTINGS, EMPTY_STATE, type AlertSettings, type EngineState } from './engine.js';
 
 export interface Saved {
@@ -22,9 +23,11 @@ export interface Saved {
   pushSubs: PushSub[];
   /** Web push signing keys, made on first start. The private key never leaves the server. */
   vapid: VapidKeys | null;
+  /** Daily glucose totals for the estimated A1c, up to 90 days. */
+  days: DayTotal[];
 }
 
-export const EMPTY: Saved = { engine: EMPTY_STATE, settings: DEFAULT_SETTINGS, session: null, patientId: null, latest: null, events: [], lastError: null, slackInstalls: [], recent: [], pushSubs: [], vapid: null };
+export const EMPTY: Saved = { engine: EMPTY_STATE, settings: DEFAULT_SETTINGS, session: null, patientId: null, latest: null, events: [], lastError: null, slackInstalls: [], recent: [], pushSubs: [], vapid: null, days: [] };
 
 /** Small JSON file store. Writes atomically so a crash can't leave half a file. */
 export class FileStore {
