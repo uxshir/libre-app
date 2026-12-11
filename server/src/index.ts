@@ -9,6 +9,9 @@ import { loadConfig } from './config.js';
 import { defaultSenders, mergeHistory, pollOnce } from './poll.js';
 import { FileStore } from './store.js';
 import { widgetData, widgetKey } from './widget.js';
+import { cleanSub, makeVapid, sendPush, TITLES, upsertSub, type PushMessage } from './push.js';
+import type { Outgoing } from './engine.js';
+import type { Saved } from './store.js';
 import { finishInstall, installUrl, OAuthStates, revoke, sendDm, upsertInstall } from './slackApp.js';
 
 const config = loadConfig();
@@ -27,9 +30,38 @@ const serial = <T>(fn: () => Promise<T>): Promise<T> => {
   return next;
 };
 
+const pushSubject = config.slackApp?.publicUrl || process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : 'https://sweetspot.app');
+
+/** Signing keys for web push, made once and kept in the state file. */
+async function vapid() {
+  return serial(async () => {
+    const s = await store.load();
+    if (!s.vapid) {
+      s.vapid = makeVapid();
+      await store.save(s);
+    }
+    return s.vapid;
+  });
+}
+
+async function pushTo(saved: Saved, msg: PushMessage) {
+  if (!saved.vapid) throw new Error('Push keys are missing');
+  try {
+    const { gone } = await sendPush(saved.vapid, pushSubject, saved.pushSubs ?? [], msg);
+    if (gone.length) saved.pushSubs = saved.pushSubs.filter((p) => !gone.includes(p.endpoint));
+  } catch (e) {
+    const gone = (e as { gone?: string[] }).gone ?? [];
+    if (gone.length) saved.pushSubs = saved.pushSubs.filter((p) => !gone.includes(p.endpoint));
+    throw e;
+  }
+}
+
+const pusher = (out: Outgoing, saved: Saved) =>
+  pushTo(saved, { title: TITLES[out.kind] ?? 'Sweetspot', body: out.text.replace(/^\S+\s/, ''), tag: out.kind, url: '/?ack=1' });
+
 async function tick() {
   try {
-    const r = await serial(() => pollOnce({ config, store, client, senders, log }));
+    const r = await serial(() => pollOnce({ config, store, client, senders, log, pusher }));
     if (r.reading) log(`reading ${r.reading.value} ${r.reading.trend}`);
   } catch (e) {
     log(`poll failed: ${(e as Error).message}`);
@@ -105,6 +137,7 @@ function cleanSettings(input: any, current: AlertSettings): AlertSettings {
     fallingFastRate: n(input.fallingFastRate, 1, 5, current.fallingFastRate),
     staleAfterMinutes: n(input.staleAfterMinutes, 0, 180, current.staleAfterMinutes),
     channels: { slack: b(input.channels?.slack, current.channels.slack), whatsapp: b(input.channels?.whatsapp, current.channels.whatsapp) },
+    push: b(input.push, current.push ?? true),
     escalateAfterMinutes: n(input.escalateAfterMinutes, 0, 60, current.escalateAfterMinutes),
     smartQuiet: b(input.smartQuiet, current.smartQuiet),
     repeatAfterMinutes: n(input.repeatAfterMinutes, 5, 240, current.repeatAfterMinutes),
@@ -161,6 +194,7 @@ const server = createServer(async (req, res) => {
         channels: { slack: Boolean(config.slack) || (s.slackInstalls ?? []).length > 0, whatsapp: Boolean(config.whatsapp) },
         // Names only: the bot tokens stay on the server.
         slackApp: Boolean(config.slackApp),
+        pushDevices: (s.pushSubs ?? []).length,
         slackWorkspaces: (s.slackInstalls ?? []).map((i) => ({ teamId: i.teamId, userId: i.userId, teamName: i.teamName, installedAt: i.installedAt })),
       });
     }
@@ -206,8 +240,38 @@ const server = createServer(async (req, res) => {
       await Promise.all(removed.map((i) => revoke(i)));
       return json(res, 200, { ok: true, removed: removed.length });
     }
+    if (req.method === 'GET' && url.pathname === '/api/push/key') return json(res, 200, { key: (await vapid()).publicKey });
+    if (req.method === 'POST' && url.pathname === '/api/push/subscribe') {
+      const sub = cleanSub(await body(req));
+      if (!sub) return json(res, 400, { error: 'Bad subscription' });
+      const count = await serial(async () => {
+        const s = await store.load();
+        s.pushSubs = upsertSub(s.pushSubs ?? [], sub);
+        await store.save(s);
+        return s.pushSubs.length;
+      });
+      return json(res, 200, { ok: true, devices: count });
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/push/subscribe') {
+      const { endpoint } = await body(req);
+      const count = await serial(async () => {
+        const s = await store.load();
+        s.pushSubs = (s.pushSubs ?? []).filter((p) => p.endpoint !== endpoint);
+        await store.save(s);
+        return s.pushSubs.length;
+      });
+      return json(res, 200, { ok: true, devices: count });
+    }
     if (req.method === 'POST' && url.pathname === '/api/test') {
       const { channel } = await body(req);
+      if (channel === 'iphone') {
+        await serial(async () => {
+          const s = await store.load();
+          await pushTo(s, { title: 'Sweetspot', body: 'Test notification. Alerts will arrive like this.', tag: 'test', url: '/' });
+          await store.save(s);
+        });
+        return json(res, 200, { ok: true });
+      }
       const send = senders[channel as Channel];
       if (!send) return json(res, 400, { error: `${channel} is not set up on the server` });
       await send('✅ Test from Sweetspot. Alerts will arrive here.');

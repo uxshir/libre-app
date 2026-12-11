@@ -13,6 +13,8 @@ export interface PollDeps {
   now?: () => Date;
   senders?: Partial<Record<Channel, (text: string) => Promise<void>>>;
   log?: (msg: string) => void;
+  /** iPhone notifications. Gets the saved state so it can drop devices that are gone. */
+  pusher?: (msg: Outgoing, saved: Saved) => Promise<void>;
 }
 
 export interface PollResult {
@@ -154,6 +156,21 @@ export async function pollOnce(deps: PollDeps): Promise<PollResult> {
       // Nothing went out: don't mark it sent, so the next poll tries again.
       const open = saved.engine.open[out.kind];
       if (open) saved.engine.open[out.kind] = { ...open, sentAt: null };
+    }
+  }
+
+  for (const out of result.push) {
+    if (!deps.pusher || !(saved.pushSubs ?? []).length) continue;
+    try {
+      await deps.pusher(out, saved);
+      log(`pushed ${out.kind} to iPhone`);
+      saved.events = [{ at: now.toISOString(), kind: out.kind, text: out.text, channels: ['iphone'] }, ...saved.events].slice(0, 50);
+    } catch (e) {
+      const msg = `iphone: ${(e as Error).message}`;
+      errors.push(msg);
+      log(msg);
+      const open = saved.engine.open[out.kind];
+      if (open) saved.engine.open[out.kind] = { ...open, pushedAt: null };
     }
   }
 

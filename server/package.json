@@ -9,6 +9,10 @@
   },
   "dependencies": {
     "@libre-app/libre": "0.1.0",
-    "tsx": "^4.19.0"
+    "tsx": "^4.19.0",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/web-push": "^3.6.4"
   }
 }

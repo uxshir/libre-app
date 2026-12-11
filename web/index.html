@@ -147,10 +147,12 @@ nav button[aria-current=page]{color:var(--lilac)}
 </div>
 <div class="lbl">Where to send</div>
 <div class="card">
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:var(--violet)"></span><div class="t"><span>iPhone notification</span><button class="link" data-test="iphone" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-toggle="push" aria-label="iPhone notification"></button></div>
+<div id="pushHere"></div>
 <div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:#25D366"></span><div class="t"><span>WhatsApp</span><button class="link" data-test="whatsapp" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-channel="whatsapp" aria-label="WhatsApp"></button></div>
 <div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:#611F69"></span><div class="t"><span>Slack</span><button class="link" data-test="slack" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-channel="slack" aria-label="Slack"></button></div>
 <div id="slackWs"></div>
-<div style="padding:12px 16px 14px;border-top:1px solid var(--line)"><div style="font-size:15px">Send after it has been on for</div>
+<div style="padding:12px 16px 14px;border-top:1px solid var(--line)"><div style="font-size:15px">WhatsApp and Slack after</div><div class="sub">The iPhone gets it at once</div>
 <div class="seg" id="esc" role="group" aria-label="Delay" style="background:rgba(255,255,255,.08);border-radius:12px;margin-top:8px"></div></div>
 </div>
 <div class="lbl">Smart quiet</div>
@@ -161,7 +163,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 <div class="lbl">iPhone widget</div>
 <div class="card"><div class="row"><div class="t"><span>Widget script</span><span class="sub">For the Scriptable app. Your address and a read-only key are already inside.</span></div></div>
 <button class="addslack" id="copywidget" style="background:var(--violet);color:#fff">Copy widget script</button></div>
-<p class="sub" style="margin:0 4px">Sounds, volume and silent-mode alerts come with the native iPhone app. In this web version, alerts reach you on WhatsApp and Slack.</p>
+<p class="sub" style="margin:0 4px">iPhone notifications use your phone's notification sound and ringer volume, and stay silent in silent mode. To let them through a Focus, add Sweetspot under the Focus's allowed apps. Custom sounds and silent-mode alerts come with the native app.</p>
 <button class="link" id="signout" style="align-self:flex-start;margin-left:4px">Sign out of this device</button>
 </section>
 
@@ -184,7 +186,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 {
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
-const DEFAULTS={low:70,high:180,fallingFast:true,fallingFastRate:2,staleAfterMinutes:20,channels:{slack:true,whatsapp:true},escalateAfterMinutes:2,smartQuiet:true,repeatAfterMinutes:30};
+const DEFAULTS={low:70,high:180,fallingFast:true,fallingFastRate:2,staleAfterMinutes:20,channels:{slack:true,whatsapp:true},push:true,escalateAfterMinutes:2,smartQuiet:true,repeatAfterMinutes:30};
 const state={hours:Number(store.get('hours'))||3,demo:false,settings:structuredClone(DEFAULTS),history:[],latest:null,events:[],sensorStartedAt:null};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let toastT;
@@ -212,7 +214,7 @@ async function load(){
   if(state.demo){Object.assign(state,demoData());render();return}
   try{
     const s=await api('/api/status');
-    state.settings={...DEFAULTS,...s.settings};state.events=s.events||[];state.serverError=s.lastError;state.slackApp=!!s.slackApp;state.slackWorkspaces=s.slackWorkspaces||[];
+    state.settings={...DEFAULTS,...s.settings};state.events=s.events||[];state.serverError=s.lastError;state.slackApp=!!s.slackApp;state.slackWorkspaces=s.slackWorkspaces||[];state.pushDevices=s.pushDevices||0;
     try{const g=await api('/api/graph');state.history=g.history;state.latest=g.latest?{...g.latest,trend:s.latest?.trend||g.latest.trend}:s.latest;state.sensorStartedAt=g.sensorStartedAt;
       // The graph must end at the value shown in the big number.
       const L=[s.latest,state.latest].filter(Boolean).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0],end=state.history[state.history.length-1];
@@ -322,7 +324,7 @@ function renderStats(){
 function renderEvents(){
   const ev=state.events;
   const NAMES={low:'Low',high:'High',fallingFast:'Falling fast',stale:'No new reading'};
-  $('events').innerHTML=ev.length?ev.map(e=>{const done=e.kind==='resolved';const title=done?'Back in range':e.text;const sub=done?(NAMES[e.text.split(' ')[0]]||'Alert')+' ended':'Sent to '+e.channels.map(c=>c==='whatsapp'?'WhatsApp':'Slack').join(' and ');
+  $('events').innerHTML=ev.length?ev.map(e=>{const done=e.kind==='resolved';const title=done?'Back in range':e.text;const sub=done?(NAMES[e.text.split(' ')[0]]||'Alert')+' ended':'Sent to '+e.channels.map(c=>({whatsapp:'WhatsApp',slack:'Slack',iphone:'iPhone'})[c]||c).join(' and ');
   return '<div class="row"><div class="t"><span>'+esc(title)+'</span><span class="sub">'+esc(sub)+'</span></div><span class="sub mono" style="white-space:nowrap">'+esc(clock(e.at))+'</span></div>'}).join(''):'<div class="row"><span class="sub">No alerts yet. When one goes out to WhatsApp or Slack it shows here.</span></div>';
 }
 const SLACK_ICON='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#E01E5A" d="M5.1 15.1a2.1 2.1 0 1 1-2.1-2.1h2.1zm1 0a2.1 2.1 0 0 1 4.2 0v5.3a2.1 2.1 0 1 1-4.2 0z"/><path fill="#36C5F0" d="M8.9 5.1A2.1 2.1 0 1 1 11 3v2.1zm0 1a2.1 2.1 0 0 1 0 4.2H3.6a2.1 2.1 0 1 1 0-4.2z"/><path fill="#2EB67D" d="M18.9 8.9A2.1 2.1 0 1 1 21 11h-2.1zm-1 0a2.1 2.1 0 0 1-4.2 0V3.6a2.1 2.1 0 1 1 4.2 0z"/><path fill="#ECB22E" d="M15.1 18.9A2.1 2.1 0 1 1 13 21v-2.1zm0-1a2.1 2.1 0 0 1 0-4.2h5.3a2.1 2.1 0 1 1 0 4.2z"/></svg>';
@@ -331,8 +333,44 @@ function renderSlack(){
   $('slackWs').innerHTML=!state.slackApp?'':ws.map(w=>'<div class="row" style="padding-left:58px"><div class="t"><span>'+esc(w.teamName)+'</span><span class="sub">Alerts arrive as a direct message</span></div><button class="link" data-disconnect="'+esc(w.teamId)+'|'+esc(w.userId)+'" style="color:var(--mute)">Disconnect</button></div>').join('')
     +'<button class="addslack" id="addslack">'+SLACK_ICON+(ws.length?'Add another workspace':'Add to Slack')+'</button>';
 }
+// ---------- iPhone notifications (web push) ----------
+const standalone=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+const pushOK=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+state.pushHere=null;
+async function checkPush(){
+  if(!pushOK()||state.demo){state.pushHere=false;return renderPush()}
+  try{const reg=await navigator.serviceWorker.ready;state.pushHere=!!(await reg.pushManager.getSubscription())&&Notification.permission==='granted'}catch{state.pushHere=false}
+  renderPush();
+}
+function renderPush(){
+  const el=$('pushHere');if(!el)return;
+  if(state.pushHere){el.innerHTML='<div class="row" style="padding-left:58px"><div class="t"><span>This iPhone</span><span class="sub">Notifications are on</span></div><button class="link" data-pushoff="1" style="color:var(--mute)">Turn off</button></div>';return}
+  if(!state.demo&&!pushOK()&&!standalone()){el.innerHTML='<div class="row" style="padding-left:58px"><span class="sub">To get notifications, open Sweetspot from the Home Screen: Share › Add to Home Screen.</span></div>';return}
+  el.innerHTML=(typeof Notification!=='undefined'&&Notification.permission==='denied')
+    ?'<div class="row" style="padding-left:58px"><span class="sub">Notifications are blocked. Turn them on in Settings › Notifications › Sweetspot.</span></div>'
+    :'<button class="addslack" id="pushon" style="background:var(--violet);color:#fff">Allow notifications</button>';
+}
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4);const r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function pushOn(){
+  if(state.demo)return toast('Connect the server to turn on notifications');
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){renderPush();return toast('Notifications were not allowed')}
+    const {key}=await api('/api/push/key');
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
+    await api('/api/push/subscribe',{method:'POST',body:JSON.stringify(sub.toJSON())});
+    state.pushHere=true;renderPush();toast('Notifications are on');
+  }catch(e){if(e.message!=='auth')toast('Couldn’t turn on: '+e.message)}
+}
+async function pushOff(){
+  try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();
+    if(sub){await api('/api/push/subscribe',{method:'DELETE',body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe()}
+    state.pushHere=false;renderPush();toast('Notifications are off on this iPhone')}catch(e){if(e.message!=='auth')toast(e.message)}
+}
 function renderSettings(){
-  const S=state.settings;renderSlack();
+  const S=state.settings;renderSlack();renderPush();
   $('s-low').textContent=S.low;$('s-high').textContent=S.high;$('s-repeat').textContent=S.repeatAfterMinutes+'m';
   document.querySelectorAll('[data-toggle]').forEach(b=>{const k=b.dataset.toggle;b.setAttribute('aria-checked',String(k==='stale'?S.staleAfterMinutes>0:S[k]))});
   document.querySelectorAll('[data-channel]').forEach(b=>b.setAttribute('aria-checked',String(S.channels[b.dataset.channel])));
@@ -346,6 +384,8 @@ $('v-alerts').addEventListener('click',e=>{
   else if(b.dataset.toggle){const k=b.dataset.toggle;if(k==='stale')S.staleAfterMinutes=S.staleAfterMinutes>0?0:20;else S[k]=!S[k];saveSettings()}
   else if(b.dataset.channel){S.channels[b.dataset.channel]=!S.channels[b.dataset.channel];saveSettings()}
   else if(b.dataset.m){S.escalateAfterMinutes=Number(b.dataset.m);saveSettings()}
+  else if(b.id==='pushon')pushOn();
+  else if(b.dataset.pushoff)pushOff();
   else if(b.id==='addslack'){if(state.demo)return toast('Connect the server to add Slack');api('/api/slack/install',{method:'POST'}).then(r=>{location.href=r.url}).catch(e=>e.message!=='auth'&&toast(e.message))}
   else if(b.dataset.disconnect){const[teamId,userId]=b.dataset.disconnect.split('|');const w=(state.slackWorkspaces||[]).find(x=>x.teamId===teamId&&x.userId===userId);if(!confirm('Stop sending alerts to '+(w?w.teamName:'this workspace')+'?'))return;
     if(state.demo){state.slackWorkspaces=state.slackWorkspaces.filter(x=>x!==w);return renderSlack()}
@@ -390,7 +430,11 @@ if(location.protocol==='file:'||new URLSearchParams(location.search).has('demo')
 load();
 setInterval(()=>{if(document.visibilityState==='visible')load()},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')load()});
-if('serviceWorker'in navigator&&location.protocol==='https:'&&!state.demo)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol==='https:'&&!state.demo)navigator.serviceWorker.register('sw.js').then(checkPush).catch(()=>{});
+// Opening the app from an alert notification counts as seeing it: stops repeats and holds back Slack/WhatsApp.
+function ackFromNotification(){if(state.demo)return;api('/api/ack',{method:'POST'}).then(()=>toast('Alert seen')).catch(()=>{})}
+if(new URLSearchParams(location.search).has('ack')){history.replaceState(null,'',location.pathname);ackFromNotification()}
+if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.ack)ackFromNotification()});
 }
 </script>
 </body>

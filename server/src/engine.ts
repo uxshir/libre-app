@@ -12,6 +12,8 @@ export interface AlertSettings {
   /** Alert when there is no new reading for this many minutes. 0 turns it off. */
   staleAfterMinutes: number;
   channels: Record<Channel, boolean>;
+  /** iPhone notifications (web push). They go out at once; Slack/WhatsApp wait escalateAfterMinutes. */
+  push: boolean;
   /** Minutes to wait for an acknowledgment on the iPhone before also sending to channels. 0 sends at once. */
   escalateAfterMinutes: number;
   /** Don't repeat an alert if glucose is already heading back toward range. */
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: AlertSettings = {
   fallingFastRate: 2,
   staleAfterMinutes: 20,
   channels: { slack: true, whatsapp: true },
+  push: true,
   escalateAfterMinutes: 2,
   smartQuiet: true,
   repeatAfterMinutes: 30,
@@ -38,6 +41,8 @@ export interface OpenAlert {
   /** Last time it went out to channels, ISO. */
   sentAt: string | null;
   acknowledgedAt: string | null;
+  /** Last iPhone notification, ISO. */
+  pushedAt?: string | null;
   /** Value when the alert was last sent, for smart quiet. */
   lastSentValue: number | null;
 }
@@ -61,6 +66,8 @@ export interface Outgoing {
 export interface Evaluation {
   state: EngineState;
   send: Outgoing[];
+  /** iPhone notifications due now. */
+  push: Outgoing[];
   /** Alerts that ended this round. */
   resolved: AlertKind[];
 }
@@ -129,6 +136,7 @@ export function evaluate(prev: EngineState, reading: Reading | null, now: Date, 
   const kinds = activeKinds(reading, rate, now, s);
   const open: EngineState['open'] = {};
   const send: Outgoing[] = [];
+  const push: Outgoing[] = [];
   const resolved = (Object.keys(prev.open) as AlertKind[]).filter((k) => !kinds.includes(k));
   const channels = (Object.keys(s.channels) as Channel[]).filter((c) => s.channels[c]);
 
@@ -142,24 +150,34 @@ export function evaluate(prev: EngineState, reading: Reading | null, now: Date, 
       lastSentValue: null,
     };
     open[kind] = alert;
-    if (alert.acknowledgedAt || channels.length === 0) continue;
+    if (alert.acknowledgedAt) continue;
 
     const sinceStart = (now.getTime() - Date.parse(alert.startedAt)) / MIN;
     // With no reading at all yet, wait the full stale window before alerting.
-    const wait = kind === 'stale' && !reading ? Math.max(s.escalateAfterMinutes, s.staleAfterMinutes) : s.escalateAfterMinutes;
-    if (sinceStart < wait) continue;
+    const noData = kind === 'stale' && !reading;
+    const due = (last: string | null | undefined) => {
+      if (!last) return true;
+      if ((now.getTime() - Date.parse(last)) / MIN < s.repeatAfterMinutes) return false;
+      return !(s.smartQuiet && reading && recovering(kind, reading.value, alert.lastSentValue, rate));
+    };
 
-    if (alert.sentAt) {
-      const sinceSent = (now.getTime() - Date.parse(alert.sentAt)) / MIN;
-      if (sinceSent < s.repeatAfterMinutes) continue;
-      if (s.smartQuiet && reading && recovering(kind, reading.value, alert.lastSentValue, rate)) continue;
+    // iPhone first, right away.
+    if (s.push && (!noData || sinceStart >= s.staleAfterMinutes) && due(alert.pushedAt)) {
+      const repeat = Boolean(alert.pushedAt);
+      push.push({ kind, repeat, text: message(kind, reading, rate, repeat), channels: [] });
+      open[kind] = { ...open[kind]!, pushedAt: now.toISOString(), lastSentValue: reading?.value ?? null };
     }
 
+    if (channels.length === 0) continue;
+    const wait = noData ? Math.max(s.escalateAfterMinutes, s.staleAfterMinutes) : s.escalateAfterMinutes;
+    if (sinceStart < wait) continue;
+    if (!due(alert.sentAt)) continue;
+
     send.push({ kind, repeat: Boolean(alert.sentAt), text: message(kind, reading, rate, Boolean(alert.sentAt)), channels });
-    open[kind] = { ...alert, sentAt: now.toISOString(), lastSentValue: reading?.value ?? null };
+    open[kind] = { ...open[kind]!, sentAt: now.toISOString(), lastSentValue: reading?.value ?? null };
   }
 
-  return { state: { open, recent: trimmed }, send, resolved };
+  return { state: { open, recent: trimmed }, send, push, resolved };
 }
 
 /** Mark open alerts as acknowledged, e.g. from the iPhone app or a Slack button. */

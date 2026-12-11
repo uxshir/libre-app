@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Session } from '@libre-app/libre';
 import type { SlackInstall } from './slackApp.js';
+import type { PushSub, VapidKeys } from './push.js';
 import { DEFAULT_SETTINGS, EMPTY_STATE, type AlertSettings, type EngineState } from './engine.js';
 
 export interface Saved {
@@ -17,9 +18,13 @@ export interface Saved {
   slackInstalls: SlackInstall[];
   /** Every reading the poller saw in the last 24 h. */
   recent: { value: number; at: string }[];
+  /** iPhones that turned on notifications. */
+  pushSubs: PushSub[];
+  /** Web push signing keys, made on first start. The private key never leaves the server. */
+  vapid: VapidKeys | null;
 }
 
-export const EMPTY: Saved = { engine: EMPTY_STATE, settings: DEFAULT_SETTINGS, session: null, patientId: null, latest: null, events: [], lastError: null, slackInstalls: [], recent: [] };
+export const EMPTY: Saved = { engine: EMPTY_STATE, settings: DEFAULT_SETTINGS, session: null, patientId: null, latest: null, events: [], lastError: null, slackInstalls: [], recent: [], pushSubs: [], vapid: null };
 
 /** Small JSON file store. Writes atomically so a crash can't leave half a file. */
 export class FileStore {
