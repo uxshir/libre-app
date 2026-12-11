@@ -44,7 +44,8 @@ main::-webkit-scrollbar{display:none}
 .card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:20px}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .sub{font-size:13px;color:var(--mute)}
-.top{display:flex;align-items:center;justify-content:space-between}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}.top>:last-child{justify-self:end}
+.sensor{height:36px;padding:0 12px;border-radius:18px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#E9E4FA;white-space:nowrap}
 .round{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--lilac)}
 .hero{display:flex;flex-direction:column;align-items:center;padding-top:8px}
 .big{position:relative;font-size:clamp(96px,30vw,124px);font-weight:300;line-height:1;letter-spacing:-.05em;background:linear-gradient(180deg,#fff 20%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -119,7 +120,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 <div class="top">
 <button class="glass round" aria-label="Refresh" id="refresh"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="#F4F2FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <div style="display:flex;flex-direction:column;align-items:center"><span style="font-size:17px;font-weight:600">Today</span><span class="sub" style="font-size:12px" id="updated">Loading…</span></div>
-<span class="glass round mono" id="sensor" title="Sensor days left">–</span>
+<button class="glass sensor" id="sensor" aria-label="Sensor days left" hidden><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#C9B8FF" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="#C9B8FF"/></svg><span id="sensorTxt"></span></button>
 </div>
 <div class="hero">
 <div class="big mono" id="value" style="font-family:var(--sans)">–<span class="badge" id="badge" hidden></span></div>
@@ -283,7 +284,7 @@ function render(){
     const f30=Math.round(v+r*30*.6);
     $('insight').textContent=zone==='low'?'You’re low. Treat now and recheck in 15 minutes.':Math.abs(r)<1?'Steady around '+v+'. Nothing to do right now.':(r>0?'Rising. ':'Coming down. ')+'Likely around '+f30+' in 30 minutes.';
   }else{$('updated').textContent=state.serverError?'Can’t reach the sensor':'Waiting for first reading'}
-  if(state.sensorStartedAt){const left=Math.max(0,Math.ceil(14-(Date.now()-Date.parse(state.sensorStartedAt))/864e5));$('sensor').textContent=left+'d'}
+  if(state.sensorStartedAt){const end=Date.parse(state.sensorStartedAt)+14*864e5,left=Math.max(0,Math.ceil((end-Date.now())/864e5));$('sensor').hidden=false;$('sensorTxt').textContent=left?left+' day'+(left===1?'':'s')+' left':'Replace sensor';$('sensor').dataset.end=new Date(end).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}
   renderRanges();drawChart();renderStats();renderEvents();renderSettings();
   if(state.serverError&&!state.demo)toast(state.serverError.message);
 }
@@ -433,6 +434,7 @@ function go(tab){
 }
 document.querySelector('nav').addEventListener('click',e=>{const t=e.target.closest('button')?.dataset.tab;if(t)go(t)});
 $('logbtn').addEventListener('click',()=>go('log'));
+$('sensor').addEventListener('click',()=>toast('Sensor ends '+($('sensor').dataset.end||'')));
 $('refresh').addEventListener('click',async()=>{
   const b=$('refresh');if(b.classList.contains('spin'))return;b.classList.add('spin');
   try{if(!state.demo)await api('/api/poll',{method:'POST'}).catch(()=>{});await load();await new Promise(r=>setTimeout(r,400))}finally{b.classList.remove('spin')}
