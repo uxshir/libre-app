@@ -248,7 +248,7 @@ async function load(){
   if(state.demo){Object.assign(state,demoData());render();return}
   try{
     const s=await api('/api/status');
-    state.settings={...DEFAULTS,...s.settings};state.events=s.events||[];state.serverError=s.lastError;state.slackApp=!!s.slackApp;state.slackWorkspaces=s.slackWorkspaces||[];state.pushDevices=s.pushDevices||0;state.a1c=s.a1c||null;
+    state.settings={...DEFAULTS,...s.settings};state.events=s.events||[];state.chan=s.channels||{};state.serverError=s.lastError;state.slackApp=!!s.slackApp;state.slackWorkspaces=s.slackWorkspaces||[];state.pushDevices=s.pushDevices||0;state.a1c=s.a1c||null;
     try{const g=await api('/api/graph');state.history=g.history;state.latest=g.latest?{...g.latest,trend:s.latest?.trend||g.latest.trend}:s.latest;state.sensorStartedAt=g.sensorStartedAt;
       // The graph must end at the value shown in the big number.
       const L=[s.latest,state.latest].filter(Boolean).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0],end=state.history[state.history.length-1];
@@ -391,9 +391,13 @@ function renderA1c(){
   $('a1cbody').innerHTML='<div class="a1v"><b>'+a.pct.toFixed(1)+'<small>%</small></b><span class="sub mono">'+a.mmol+' mmol/mol</span></div><div class="sub" style="margin-top:8px">'+note+'</div>';
 }
 function renderEvents(){
-  const ev=state.events;
+  // One row per alert: older logs kept a row per channel, and listed channels that were not set up.
+  const ev=[],ch=state.chan||{};
+  for(const e of state.events){const chans=(e.channels||[]).filter(c=>c==='iphone'||ch[c]!==false);
+    const prev=ev.find(x=>x.kind===e.kind&&x.text===e.text&&Math.abs(Date.parse(x.at)-Date.parse(e.at))<=6e5);
+    if(prev&&e.kind!=='resolved'){for(const c of chans)if(!prev.channels.includes(c))prev.channels.push(c)}else ev.push({...e,channels:chans})}
   const NAMES={low:'Low',high:'High',fallingFast:'Falling fast',stale:'No new reading'};
-  $('events').innerHTML=ev.length?ev.map(e=>{const done=e.kind==='resolved';const title=done?'Back in range':e.text;const sub=done?(NAMES[e.text.split(' ')[0]]||'Alert')+' ended':'Sent to '+e.channels.map(c=>({whatsapp:'WhatsApp',slack:'Slack',iphone:'iPhone'})[c]||c).join(' and ');
+  $('events').innerHTML=ev.length?ev.map(e=>{const done=e.kind==='resolved';const title=done?'Back in range':e.text;const sub=done?(NAMES[e.text.split(' ')[0]]||'Alert')+' ended':(n=>n.length?'Sent to '+(n.length>1?n.slice(0,-1).join(', ')+' and '+n[n.length-1]:n[0]):'Not sent')(['iphone','slack','whatsapp'].filter(c=>e.channels.includes(c)).map(c=>({whatsapp:'WhatsApp',slack:'Slack',iphone:'iPhone'})[c]));
   return '<div class="row erow"><div class="t"><span>'+esc(title)+'</span><span class="sub">'+esc(sub)+'</span></div><span class="sub mono etime">'+esc(clock(e.at))+'</span></div>'}).join(''):'<div class="row"><span class="sub">No alerts yet. When one goes out to WhatsApp or Slack it shows here.</span></div>';
 }
 const SLACK_ICON='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#E01E5A" d="M5.1 15.1a2.1 2.1 0 1 1-2.1-2.1h2.1zm1 0a2.1 2.1 0 0 1 4.2 0v5.3a2.1 2.1 0 1 1-4.2 0z"/><path fill="#36C5F0" d="M8.9 5.1A2.1 2.1 0 1 1 11 3v2.1zm0 1a2.1 2.1 0 0 1 0 4.2H3.6a2.1 2.1 0 1 1 0-4.2z"/><path fill="#2EB67D" d="M18.9 8.9A2.1 2.1 0 1 1 21 11h-2.1zm-1 0a2.1 2.1 0 0 1-4.2 0V3.6a2.1 2.1 0 1 1 4.2 0z"/><path fill="#ECB22E" d="M15.1 18.9A2.1 2.1 0 1 1 13 21v-2.1zm0-1a2.1 2.1 0 0 1 0-4.2h5.3a2.1 2.1 0 1 1 0 4.2z"/></svg>';

@@ -140,13 +140,13 @@ export async function pollOnce(deps: PollDeps): Promise<PollResult> {
 
   const sent: Outgoing[] = [];
   for (const out of result.send) {
-    let delivered = false;
+    const done: string[] = [];
     for (const ch of out.channels) {
       const send = senders[ch];
       if (!send) continue;
       try {
         await send(out.text);
-        delivered = true;
+        done.push(ch);
         log(`sent ${out.kind} to ${ch}`);
       } catch (e) {
         const msg = `${ch}: ${(e as Error).message}`;
@@ -154,9 +154,9 @@ export async function pollOnce(deps: PollDeps): Promise<PollResult> {
         log(msg);
       }
     }
-    if (delivered) {
+    if (done.length) {
       sent.push(out);
-      saved.events = [{ at: now.toISOString(), kind: out.kind, text: out.text, channels: out.channels }, ...saved.events].slice(0, 50);
+      logEvent(saved, now, out.kind, out.text, done);
     }
     else {
       // Nothing went out: don't mark it sent, so the next poll tries again.
@@ -170,7 +170,7 @@ export async function pollOnce(deps: PollDeps): Promise<PollResult> {
     try {
       await deps.pusher(out, saved);
       log(`pushed ${out.kind} to iPhone`);
-      saved.events = [{ at: now.toISOString(), kind: out.kind, text: out.text, channels: ['iphone'] }, ...saved.events].slice(0, 50);
+      logEvent(saved, now, out.kind, out.text, ['iphone']);
     } catch (e) {
       const msg = `iphone: ${(e as Error).message}`;
       errors.push(msg);
@@ -186,4 +186,11 @@ export async function pollOnce(deps: PollDeps): Promise<PollResult> {
   saved.lastError = errors.length ? { at: now.toISOString(), message: errors.join('; ') } : null;
   await deps.store.save(saved);
   return { reading, sent, errors };
+}
+
+/** Same alert going out on another channel within 10 minutes (the escalation step) joins the existing Log row. */
+export function logEvent(saved: Saved, now: Date, kind: string, text: string, channels: string[]): void {
+  const prev = saved.events[0] ? saved.events.find((e) => e.kind === kind && e.text === text && now.getTime() - Date.parse(e.at) <= 10 * 60_000) : undefined;
+  if (prev) { for (const c of channels) if (!prev.channels.includes(c)) prev.channels.push(c); return; }
+  saved.events = [{ at: now.toISOString(), kind, text, channels: [...channels] }, ...saved.events].slice(0, 50);
 }
