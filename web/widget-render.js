@@ -333,15 +333,13 @@ function lock(s, family) {
   dc.addPath(bg);
   dc.setFillColor(col("#FFFFFF", 0.22));
   dc.fillPath();
-  // Shir's pick: "GLUCOSE" + time ago on top, number + mg/dL + arrow, then trend words · change.
+  // Shir's pick: "GLUCOSE" + time ago on top, number + mg/dL + arrow, then trend words.
   const WORDS = { fallingFast: "Falling fast", falling: "Falling slowly", steady: "Steady", rising: "Rising slowly", risingFast: "Rising fast" };
   const ago = (m) => (m < 60 ? Math.max(m, 0) + " min ago" : Math.round(m / 60) + " h ago");
   const x0 = 14;
   const soft = col("#FFFFFF", 0.7);
-  const live = s.kind !== "stale" && s.kind !== "none";
-  const delta = live && s.d.delta15 ? (s.d.delta15 > 0 ? "+" : "−") + Math.abs(s.d.delta15) : "";
   const right = s.kind === "none" ? "Offline" : ago(s.age);
-  const bottom = s.kind === "none" ? "Open Sweetspot" : s.kind === "stale" ? "No new reading" : (WORDS[s.d.trend] || "") + (delta ? (WORDS[s.d.trend] ? " · " : "") + delta : "");
+  const bottom = s.kind === "none" ? "Open Sweetspot" : s.kind === "stale" ? "No new reading" : WORDS[s.d.trend] || "";
   dc.setTextColor(soft);
   dc.setFont(Font.semiboldSystemFont(11));
   dc.drawText("GLUCOSE", new Point(x0, 7));
