@@ -333,33 +333,40 @@ function lock(s, family) {
   dc.addPath(bg);
   dc.setFillColor(col("#FFFFFF", 0.22));
   dc.fillPath();
-  // Shir's pick: "GLUCOSE" and change · time on a soft top line, then number + mg/dL + arrow.
+  // Shir's pick: "GLUCOSE" + time ago on top, number + mg/dL + arrow, then trend words · change.
+  const WORDS = { fallingFast: "Falling fast", falling: "Falling slowly", steady: "Steady", rising: "Rising slowly", risingFast: "Rising fast" };
+  const ago = (m) => (m < 60 ? Math.max(m, 0) + " min ago" : Math.round(m / 60) + " h ago");
   const x0 = 14;
   const soft = col("#FFFFFF", 0.7);
-  const delta = s.kind !== "stale" && s.kind !== "none" && s.d.delta15 ? (s.d.delta15 > 0 ? "+" : s.d.delta15 < 0 ? "−" : "") + Math.abs(s.d.delta15) : "";
-  const right = s.kind === "none" ? "Offline" : s.kind === "stale" ? "Stale · " + agoShort(s.age) : (delta ? delta + " · " : "") + agoShort(s.age);
+  const live = s.kind !== "stale" && s.kind !== "none";
+  const delta = live && s.d.delta15 ? (s.d.delta15 > 0 ? "+" : "−") + Math.abs(s.d.delta15) : "";
+  const right = s.kind === "none" ? "Offline" : ago(s.age);
+  const bottom = s.kind === "none" ? "Open Sweetspot" : s.kind === "stale" ? "No new reading" : (WORDS[s.d.trend] || "") + (delta ? (WORDS[s.d.trend] ? " · " : "") + delta : "");
   dc.setTextColor(soft);
   dc.setFont(Font.semiboldSystemFont(11));
-  dc.drawText("GLUCOSE", new Point(x0, 10));
+  dc.drawText("GLUCOSE", new Point(x0, 7));
   dc.setTextAlignedRight();
-  dc.drawTextInRect(right, new Rect(60, 10, W - 60 - x0, 15));
+  dc.drawTextInRect(right, new Rect(60, 7, W - 60 - x0, 15));
   dc.setTextAlignedLeft();
   dc.setTextColor(col("#FFFFFF"));
-  dc.setFont(Font.semiboldSystemFont(28));
-  dc.drawText(value, new Point(x0, 28));
+  dc.setFont(Font.semiboldSystemFont(25));
+  dc.drawText(value, new Point(x0, 21));
   // No text measuring in Scriptable: estimate digit widths ("1" is narrower).
-  let x = x0 + [...value].reduce((t, ch) => t + (ch === "1" ? 12 : 16.5), 0) + 6;
+  let x = x0 + [...value].reduce((t, ch) => t + (ch === "1" ? 10.7 : 14.7), 0) + 6;
   if (s.kind !== "none") {
     dc.setTextColor(soft);
     dc.setFont(Font.semiboldSystemFont(12));
-    dc.drawText("mg/dL", new Point(x, 43));
+    dc.drawText("mg/dL", new Point(x, 33));
     x += 38;
   }
   if (a) {
     dc.setTextColor(col("#FFFFFF"));
-    dc.setFont(Font.semiboldSystemFont(20));
-    dc.drawText(a, new Point(x + 2, 33));
+    dc.setFont(Font.semiboldSystemFont(19));
+    dc.drawText(a, new Point(x + 2, 24));
   }
+  dc.setTextColor(col("#FFFFFF", 0.72));
+  dc.setFont(Font.systemFont(11));
+  dc.drawText(bottom, new Point(x0, 50));
   w.setPadding(0, 0, 0, 0);
   const img = w.addImage(dc.getImage());
   img.imageSize = new Size(W, H);
