@@ -105,9 +105,11 @@ function chart(s, hours, w, h, opts = {}) {
   const x = (t) => x0 + ((t - t0) / (t1 - t0)) * (x1 - x0);
   const y = (v) => y0 + (1 - (v - bot) / (top - bot)) * (y1 - y0);
   const mono = opts.mono === false ? C.ink : C.line;
-  // target band
-  dc.setFillColor(col(opts.mono === false ? "#FFFFFF" : C.band, 0.14));
-  dc.fillRect(new Rect(x0, y(s.d.high), x1 - x0, y(s.d.low) - y(s.d.high)));
+  // target band (not on the lock screen, where iOS would turn it into a grey box)
+  if (opts.mono !== false) {
+    dc.setFillColor(col(C.band, 0.14));
+    dc.fillRect(new Rect(x0, y(s.d.high), x1 - x0, y(s.d.low) - y(s.d.high)));
+  }
   if (opts.labels) {
     dc.setFont(Font.regularMonospacedSystemFont(9));
     dc.setTextColor(col(C.mute));
@@ -294,35 +296,32 @@ function lock(s, family) {
     return w;
   }
   if (family === "accessoryCircular") {
-    // ring shows where the value sits between 40 and 300
+    // One drawn image: ring showing where the value sits between 40 and 300, with value and arrow inside.
+    // (iOS ignores background images on lock screen widgets, so everything is drawn.)
     const pct = s.v == null ? 0 : (Math.min(300, Math.max(40, s.v)) - 40) / 260;
-    w.backgroundImage = ring(pct, 76, col("#FFFFFF"), col("#FFFFFF", 0.25));
-    w.setPadding(0, 0, 0, 0);
-    w.addSpacer();
-    const row = w.addStack();
-    row.layoutHorizontally();
-    row.addSpacer();
-    const col1 = row.addStack();
-    col1.layoutVertically();
-    col1.centerAlignContent();
-    const v = col1.addText(value);
-    v.font = Font.mediumSystemFont(17);
-    v.centerAlignText();
-    v.minimumScaleFactor = 0.6;
+    const S = 72, dc = new DrawContext();
+    dc.size = new Size(S, S);
+    dc.opaque = false;
+    dc.respectScreenScale = true;
+    const lw = 5, r = S / 2 - lw;
+    arc(dc, S / 2, S / 2, r, 0, Math.PI * 2, lw, col("#FFFFFF", 0.3));
+    if (pct > 0) arc(dc, S / 2, S / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct, lw, col("#FFFFFF"));
+    dc.setTextAlignedCenter();
+    dc.setTextColor(col("#FFFFFF"));
+    dc.setFont(Font.semiboldSystemFont(value.length > 2 ? 18 : 21));
+    dc.drawTextInRect(value, new Rect(0, a ? 17 : 24, S, 24));
     if (a) {
-      const ar = col1.addStack();
-      ar.addSpacer();
-      const t = ar.addText(a);
-      t.font = Font.mediumSystemFont(12);
-      ar.addSpacer();
+      dc.setFont(Font.semiboldSystemFont(13));
+      dc.drawTextInRect(a, new Rect(0, 40, S, 16));
     }
-    row.addSpacer();
-    w.addSpacer();
+    w.setPadding(0, 0, 0, 0);
+    const img = w.addImage(dc.getImage());
+    img.imageSize = new Size(S, S);
+    img.centerAlignImage();
     return w;
   }
-  // rectangular
-  w.addAccessoryWidgetBackground = true;
-  w.setPadding(6, 10, 6, 8);
+  // rectangular: no box behind it, just the content on the wallpaper
+  w.setPadding(2, 4, 2, 2);
   const row = w.addStack();
   row.layoutHorizontally();
   row.bottomAlignContent();
