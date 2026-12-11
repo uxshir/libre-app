@@ -1,4 +1,8 @@
-import webpush from 'web-push';
+import { createRequire } from 'node:module';
+import type * as WebPush from 'web-push';
+
+// web-push is CommonJS; load it the way Node expects so it works under tsx and plain ESM.
+const webpush: typeof WebPush = createRequire(import.meta.url)('web-push');
 
 export interface PushSub {
   endpoint: string;
@@ -27,7 +31,7 @@ export function upsertSub(list: PushSub[], sub: PushSub): PushSub[] {
   return [...list.filter((s) => s.endpoint !== sub.endpoint), sub];
 }
 
-type SendFn = (sub: PushSub, payload: string, opts: webpush.RequestOptions) => Promise<unknown>;
+type SendFn = (sub: PushSub, payload: string, opts: WebPush.RequestOptions) => Promise<unknown>;
 
 /**
  * Sends to every subscribed device. Returns the endpoints that are gone (404/410) so they can be removed.
@@ -37,7 +41,7 @@ export async function sendPush(vapid: VapidKeys, subject: string, subs: PushSub[
   if (!subs.length) throw new Error('No iPhone has turned on notifications yet. Tap Allow notifications in Alerts.');
   const gone: string[] = [];
   const failures: string[] = [];
-  const opts: webpush.RequestOptions = { vapidDetails: { subject, publicKey: vapid.publicKey, privateKey: vapid.privateKey }, TTL: 600, urgency: 'high' };
+  const opts: WebPush.RequestOptions = { vapidDetails: { subject, publicKey: vapid.publicKey, privateKey: vapid.privateKey }, TTL: 600, urgency: 'high' };
   for (const sub of subs) {
     try {
       await send(sub, JSON.stringify(msg), opts);
