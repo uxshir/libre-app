@@ -345,7 +345,7 @@ function lock(s, family) {
   }
   top.addSpacer();
   w.addSpacer(3);
-  const line = s.kind === "none" ? "No connection" : s.kind === "stale" ? "Stale · " + agoShort(s.age) + " ago" : (WORDS[s.d.trend] ? WORDS[s.d.trend] + " · " : "") + ago(s.age);
+  const line = s.kind === "none" ? "No connection" : s.kind === "stale" ? "Stale · " + agoShort(s.age) + " ago" : (WORDS[s.d.trend] ? WORDS[s.d.trend] + " · " : "") + agoShort(s.age);
   const sub = w.addText(line);
   sub.font = Font.systemFont(13);
   sub.textColor = col("#FFFFFF", 0.7);
