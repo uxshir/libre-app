@@ -158,6 +158,9 @@ nav button[aria-current=page]{color:var(--lilac)}
 <div class="row"><div class="t"><span>Stay quiet when recovering</span><span class="sub">No repeat if glucose is already heading back to range</span></div><button class="sw" role="switch" data-toggle="smartQuiet" aria-label="Smart quiet"></button></div>
 <div class="row"><span>Repeat every</span><div class="step"><button data-step="repeatAfterMinutes:-5" aria-label="Less often">−</button><span class="mono" id="s-repeat"></span><button data-step="repeatAfterMinutes:5" aria-label="More often">+</button></div></div>
 </div>
+<div class="lbl">iPhone widget</div>
+<div class="card"><div class="row"><div class="t"><span>Widget script</span><span class="sub">For the Scriptable app. Your address and a read-only key are already inside.</span></div></div>
+<button class="addslack" id="copywidget" style="background:var(--violet);color:#fff">Copy widget script</button></div>
 <p class="sub" style="margin:0 4px">Sounds, volume and silent-mode alerts come with the native iPhone app. In this web version, alerts reach you on WhatsApp and Slack.</p>
 <button class="link" id="signout" style="align-self:flex-start;margin-left:4px">Sign out of this device</button>
 </section>
@@ -215,7 +218,7 @@ async function load(){
       const L=[s.latest,state.latest].filter(Boolean).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0],end=state.history[state.history.length-1];
       if(L){state.latest={...state.latest,...L};if(!end||Date.parse(L.at)-Date.parse(end.at)>30000)state.history=[...state.history,{value:L.value,at:L.at}]}}
     catch(e){state.latest=s.latest;if(e.message!=='auth')toast(e.message)}
-    render();
+    render();prepWidget();
   }catch(e){
     if(e.message==='auth')return;
     // No server here (for example a static preview): show sample data.
@@ -224,6 +227,16 @@ async function load(){
 }
 function showGate(){$('gate').classList.add('on');$('pw').focus()}
 $('gate').addEventListener('submit',e=>{e.preventDefault();store.set('token',$('pw').value);$('gate').classList.remove('on');load()});
+// Widget: fetch the script and key ahead of time, so the tap can copy right away (iOS needs that).
+let widgetScript=null;
+async function prepWidget(){if(state.demo||widgetScript)return;try{const[{key},tpl]=await Promise.all([api('/api/widget-key'),fetch('widget.js',{cache:'no-store'}).then(r=>r.text())]);widgetScript=tpl.replace('__SWEETSPOT_URL__',location.origin).replace('__WIDGET_KEY__',key)}catch{}}
+$('copywidget').addEventListener('click',async()=>{
+  if(state.demo)return toast('Connect the server to get the widget');
+  if(!widgetScript)await prepWidget();
+  if(!widgetScript)return toast('Couldn’t load the widget script');
+  try{await navigator.clipboard.writeText(widgetScript);toast('Copied. Paste it into a new Scriptable script.')}
+  catch{const t=document.createElement('textarea');t.value=widgetScript;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();toast('Copied. Paste it into a new Scriptable script.')}
+});
 $('signout').addEventListener('click',()=>{store.set('token',null);showGate()});
 
 // ---------- derived ----------
