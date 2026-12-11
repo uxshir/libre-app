@@ -63,7 +63,7 @@ const pusher = (out: Outgoing, saved: Saved) =>
 async function tick() {
   try {
     const r = await serial(() => pollOnce({ config, store, client, senders, log, pusher }));
-    if (r.reading) log(`reading ${r.reading.value} ${r.reading.trend}`);
+    if (r.reading) log(`reading ${r.reading.value} ${r.reading.trend} taken ${r.reading.at.toISOString()}`);
   } catch (e) {
     log(`poll failed: ${(e as Error).message}`);
   }
