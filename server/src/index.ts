@@ -88,7 +88,7 @@ async function serveStatic(path: string, res: ServerResponse) {
   if (!file.startsWith(WEB_ROOT)) return json(res, 404, { error: 'Not found' });
   try {
     const data = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': rel === '/sw.js' ? 'no-cache' : 'public, max-age=300' });
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': ['/sw.js', '/widget.js', '/widget-render.js'].includes(rel) ? 'no-cache' : 'public, max-age=300' });
     res.end(data);
   } catch {
     json(res, 404, { error: 'Not found' });
