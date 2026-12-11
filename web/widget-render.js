@@ -323,7 +323,6 @@ function lock(s, family) {
   }
   // rectangular: drawn as one image, a soft rounded glass backdrop with the text inside.
   // (Scriptable's own lock screen backdrop is a hard square, and iOS ignores background images there.)
-  const WORDS = { fallingFast: "Falling fast", falling: "Falling slowly", steady: "Steady", rising: "Rising slowly", risingFast: "Rising fast" };
   const W = 160, H = 70;
   const dc = new DrawContext();
   dc.size = new Size(W, H);
@@ -334,26 +333,33 @@ function lock(s, family) {
   dc.addPath(bg);
   dc.setFillColor(col("#FFFFFF", 0.22));
   dc.fillPath();
-  const x0 = 13;
+  // Shir's pick: "GLUCOSE" and change · time on a soft top line, then number + mg/dL + arrow.
+  const x0 = 14;
+  const soft = col("#FFFFFF", 0.7);
+  const delta = s.kind !== "stale" && s.kind !== "none" && s.d.delta15 ? (s.d.delta15 > 0 ? "+" : s.d.delta15 < 0 ? "−" : "") + Math.abs(s.d.delta15) : "";
+  const right = s.kind === "none" ? "Offline" : s.kind === "stale" ? "Stale · " + agoShort(s.age) : (delta ? delta + " · " : "") + agoShort(s.age);
+  dc.setTextColor(soft);
+  dc.setFont(Font.semiboldSystemFont(11));
+  dc.drawText("GLUCOSE", new Point(x0, 10));
+  dc.setTextAlignedRight();
+  dc.drawTextInRect(right, new Rect(60, 10, W - 60 - x0, 15));
+  dc.setTextAlignedLeft();
   dc.setTextColor(col("#FFFFFF"));
   dc.setFont(Font.semiboldSystemFont(28));
-  dc.drawText(value, new Point(x0, 8));
+  dc.drawText(value, new Point(x0, 28));
   // No text measuring in Scriptable: estimate digit widths ("1" is narrower).
   let x = x0 + [...value].reduce((t, ch) => t + (ch === "1" ? 12 : 16.5), 0) + 6;
+  if (s.kind !== "none") {
+    dc.setTextColor(soft);
+    dc.setFont(Font.semiboldSystemFont(12));
+    dc.drawText("mg/dL", new Point(x, 43));
+    x += 38;
+  }
   if (a) {
-    dc.setFont(Font.semiboldSystemFont(21));
-    dc.drawText(a, new Point(x, 13));
-    x += 22;
+    dc.setTextColor(col("#FFFFFF"));
+    dc.setFont(Font.semiboldSystemFont(20));
+    dc.drawText(a, new Point(x + 2, 33));
   }
-  if (s.kind !== "stale" && s.kind !== "none" && s.d.delta15 != null) {
-    dc.setTextColor(col("#FFFFFF", 0.72));
-    dc.setFont(Font.semiboldSystemFont(15));
-    dc.drawText((s.d.delta15 > 0 ? "+" : s.d.delta15 < 0 ? "−" : "") + Math.abs(s.d.delta15), new Point(x + 2, 18));
-  }
-  const line = s.kind === "none" ? "No connection" : s.kind === "stale" ? "Stale · " + agoShort(s.age) + " ago" : (WORDS[s.d.trend] ? WORDS[s.d.trend] + " · " : "") + agoShort(s.age);
-  dc.setTextColor(col("#FFFFFF", 0.72));
-  dc.setFont(Font.systemFont(13));
-  dc.drawText(line, new Point(x0, 44));
   w.setPadding(0, 0, 0, 0);
   const img = w.addImage(dc.getImage());
   img.imageSize = new Size(W, H);
