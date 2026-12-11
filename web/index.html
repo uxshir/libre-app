@@ -147,8 +147,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 </div>
 <div class="lbl">Where to send</div>
 <div class="card">
-<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:linear-gradient(135deg,#B18CFF,#7B4DFF)"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2.5a6 6 0 0 0-6 6v3.6l-1.6 3.1A1 1 0 0 0 5.3 16.7h13.4a1 1 0 0 0 .9-1.5L18 12.1V8.5a6 6 0 0 0-6-6zM9.5 18.2a2.5 2.5 0 0 0 5 0z"/></svg></span><div class="t"><span>iPhone notification</span><button class="link" data-test="iphone" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-toggle="push" aria-label="iPhone notification"></button></div>
-<div id="pushHere"></div>
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:linear-gradient(135deg,#B18CFF,#7B4DFF)"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2.5a6 6 0 0 0-6 6v3.6l-1.6 3.1A1 1 0 0 0 5.3 16.7h13.4a1 1 0 0 0 .9-1.5L18 12.1V8.5a6 6 0 0 0-6-6zM9.5 18.2a2.5 2.5 0 0 0 5 0z"/></svg></span><div class="t"><span>iPhone notification</span><span id="pushSub"></span></div></div><button class="sw" role="switch" id="pushsw" aria-label="iPhone notification"></button></div>
 <div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:linear-gradient(135deg,#5BE57A,#1FAF52)"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></span><div class="t"><span>WhatsApp</span><button class="link" data-test="whatsapp" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-channel="whatsapp" aria-label="WhatsApp"></button></div>
 <div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:#fff"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#E01E5A" d="M5.1 15.1a2.1 2.1 0 1 1-2.1-2.1h2.1zm1 0a2.1 2.1 0 0 1 4.2 0v5.3a2.1 2.1 0 1 1-4.2 0z"/><path fill="#36C5F0" d="M8.9 5.1A2.1 2.1 0 1 1 11 3v2.1zm0 1a2.1 2.1 0 0 1 0 4.2H3.6a2.1 2.1 0 1 1 0-4.2z"/><path fill="#2EB67D" d="M18.9 8.9A2.1 2.1 0 1 1 21 11h-2.1zm-1 0a2.1 2.1 0 0 1-4.2 0V3.6a2.1 2.1 0 1 1 4.2 0z"/><path fill="#ECB22E" d="M15.1 18.9A2.1 2.1 0 1 1 13 21v-2.1zm0-1a2.1 2.1 0 0 1 0-4.2h5.3a2.1 2.1 0 1 1 0 4.2z"/></svg></span><div class="t"><span>Slack</span><button class="link" data-test="slack" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-channel="slack" aria-label="Slack"></button></div>
 <div id="slackWs"></div>
@@ -343,12 +342,12 @@ async function checkPush(){
   renderPush();
 }
 function renderPush(){
-  const el=$('pushHere');if(!el)return;
-  if(state.pushHere){el.innerHTML='<div class="row" style="padding-left:58px"><div class="t"><span>This iPhone</span><span class="sub">Notifications are on</span></div><button class="link" data-pushoff="1" style="color:var(--mute)">Turn off</button></div>';return}
-  if(!state.demo&&!pushOK()&&!standalone()){el.innerHTML='<div class="row" style="padding-left:58px"><span class="sub">To get notifications, open Sweetspot from the Home Screen: Share › Add to Home Screen.</span></div>';return}
-  el.innerHTML=(typeof Notification!=='undefined'&&Notification.permission==='denied')
-    ?'<div class="row" style="padding-left:58px"><span class="sub">Notifications are blocked. Turn them on in Settings › Notifications › Sweetspot.</span></div>'
-    :'<button class="addslack" id="pushon" style="background:var(--violet);color:#fff">Allow notifications</button>';
+  const sw=$('pushsw'),sub=$('pushSub');if(!sw)return;
+  const on=!!state.pushHere;sw.setAttribute('aria-checked',String(on));
+  const denied=typeof Notification!=='undefined'&&Notification.permission==='denied';
+  sub.innerHTML=on?'<button class="link" data-test="iphone" style="text-align:left;padding:2px 0">Send a test</button>'
+    :'<span class="sub">'+(denied?'Blocked. Turn on in Settings › Notifications › Sweetspot'
+      :(!state.demo&&!pushOK()&&!standalone())?'Open Sweetspot from the Home Screen to turn on':'Off on this iPhone')+'</span>';
 }
 const b64u=s=>{const p='='.repeat((4-s.length%4)%4);const r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
 async function pushOn(){
@@ -361,6 +360,7 @@ async function pushOn(){
     let sub=await reg.pushManager.getSubscription();
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
     await api('/api/push/subscribe',{method:'POST',body:JSON.stringify(sub.toJSON())});
+    if(!state.settings.push){state.settings.push=true;saveSettings()}
     state.pushHere=true;renderPush();toast('Notifications are on');
   }catch(e){if(e.message!=='auth')toast('Couldn’t turn on: '+e.message)}
 }
@@ -384,8 +384,7 @@ $('v-alerts').addEventListener('click',e=>{
   else if(b.dataset.toggle){const k=b.dataset.toggle;if(k==='stale')S.staleAfterMinutes=S.staleAfterMinutes>0?0:20;else S[k]=!S[k];saveSettings()}
   else if(b.dataset.channel){S.channels[b.dataset.channel]=!S.channels[b.dataset.channel];saveSettings()}
   else if(b.dataset.m){S.escalateAfterMinutes=Number(b.dataset.m);saveSettings()}
-  else if(b.id==='pushon')pushOn();
-  else if(b.dataset.pushoff)pushOff();
+  else if(b.id==='pushsw'){if(state.pushHere)pushOff();else if(!state.demo&&!pushOK())toast('Open Sweetspot from the Home Screen first');else pushOn()}
   else if(b.id==='addslack'){if(state.demo)return toast('Connect the server to add Slack');api('/api/slack/install',{method:'POST'}).then(r=>{location.href=r.url}).catch(e=>e.message!=='auth'&&toast(e.message))}
   else if(b.dataset.disconnect){const[teamId,userId]=b.dataset.disconnect.split('|');const w=(state.slackWorkspaces||[]).find(x=>x.teamId===teamId&&x.userId===userId);if(!confirm('Stop sending alerts to '+(w?w.teamName:'this workspace')+'?'))return;
     if(state.demo){state.slackWorkspaces=state.slackWorkspaces.filter(x=>x!==w);return renderSlack()}
