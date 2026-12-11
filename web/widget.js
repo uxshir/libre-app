@@ -296,45 +296,62 @@ function lock(s, family) {
     return w;
   }
   if (family === "accessoryCircular") {
-    // One drawn image: ring showing where the value sits between 40 and 300, with value and arrow inside.
-    // (iOS ignores background images on lock screen widgets, so everything is drawn.)
-    const pct = s.v == null ? 0 : (Math.min(300, Math.max(40, s.v)) - 40) / 260;
-    const S = 72, dc = new DrawContext();
-    dc.size = new Size(S, S);
-    dc.opaque = false;
-    dc.respectScreenScale = true;
-    const lw = 5, r = S / 2 - lw;
-    arc(dc, S / 2, S / 2, r, 0, Math.PI * 2, lw, col("#FFFFFF", 0.3));
-    if (pct > 0) arc(dc, S / 2, S / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct, lw, col("#FFFFFF"));
-    dc.setTextAlignedCenter();
-    dc.setTextColor(col("#FFFFFF"));
-    dc.setFont(Font.semiboldSystemFont(value.length > 2 ? 18 : 21));
-    dc.drawTextInRect(value, new Rect(0, a ? 17 : 24, S, 24));
-    if (a) {
-      dc.setFont(Font.semiboldSystemFont(13));
-      dc.drawTextInRect(a, new Rect(0, 40, S, 16));
-    }
+    // Big number with a small arrow above it, on iOS's round backdrop.
+    w.addAccessoryWidgetBackground = true;
     w.setPadding(0, 0, 0, 0);
-    const img = w.addImage(dc.getImage());
-    img.imageSize = new Size(S, S);
-    img.centerAlignImage();
+    w.addSpacer();
+    const row = w.addStack();
+    row.layoutHorizontally();
+    row.addSpacer();
+    const c = row.addStack();
+    c.layoutVertically();
+    c.centerAlignContent();
+    if (a) {
+      const ar = c.addStack();
+      ar.addSpacer();
+      const t = ar.addText(a);
+      t.font = Font.boldSystemFont(12);
+      ar.addSpacer();
+    }
+    const vr = c.addStack();
+    vr.addSpacer();
+    const v = vr.addText(value);
+    v.font = Font.semiboldRoundedSystemFont(value.length > 2 ? 21 : 24);
+    v.minimumScaleFactor = 0.6;
+    v.lineLimit = 1;
+    vr.addSpacer();
+    row.addSpacer();
+    w.addSpacer();
     return w;
   }
-  // rectangular: no box behind it, just the content on the wallpaper
-  w.setPadding(2, 4, 2, 2);
-  const row = w.addStack();
-  row.layoutHorizontally();
-  row.bottomAlignContent();
-  const left = row.addStack();
-  left.layoutVertically();
-  const v = left.addText(value + (a ? " " + a : ""));
-  v.font = Font.mediumSystemFont(20);
-  v.minimumScaleFactor = 0.7;
-  const t = left.addText(s.kind === "none" ? "No connection" : agoShort(s.age));
-  t.font = Font.systemFont(12);
-  row.addSpacer();
-  const img = chart(s, 3, 70, 30, { mono: false, thin: true });
-  if (img) row.addImage(img).imageSize = new Size(70, 30);
+  // rectangular: number, arrow and change; trend in words and time underneath. No box, no graphics.
+  const WORDS = { fallingFast: "Falling fast", falling: "Falling slowly", steady: "Steady", rising: "Rising slowly", risingFast: "Rising fast" };
+  w.setPadding(0, 2, 0, 0);
+  const top = w.addStack();
+  top.layoutHorizontally();
+  top.bottomAlignContent();
+  const v = top.addText(value);
+  v.font = Font.semiboldSystemFont(28);
+  v.lineLimit = 1;
+  if (a) {
+    top.addSpacer(6);
+    const t = top.addText(a);
+    t.font = Font.semiboldSystemFont(21);
+  }
+  if (s.kind !== "stale" && s.kind !== "none" && s.d.delta15 != null) {
+    top.addSpacer(6);
+    const dl = top.addText((s.d.delta15 > 0 ? "+" : s.d.delta15 < 0 ? "−" : "") + Math.abs(s.d.delta15));
+    dl.font = Font.semiboldSystemFont(15);
+    dl.textColor = col("#FFFFFF", 0.7);
+  }
+  top.addSpacer();
+  w.addSpacer(3);
+  const line = s.kind === "none" ? "No connection" : s.kind === "stale" ? "Stale · " + agoShort(s.age) + " ago" : (WORDS[s.d.trend] ? WORDS[s.d.trend] + " · " : "") + ago(s.age);
+  const sub = w.addText(line);
+  sub.font = Font.systemFont(13);
+  sub.textColor = col("#FFFFFF", 0.7);
+  sub.lineLimit = 1;
+  sub.minimumScaleFactor = 0.8;
   return w;
 }
 
