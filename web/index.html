@@ -50,7 +50,8 @@ main::-webkit-scrollbar{display:none}
 .hero{display:flex;flex-direction:column;align-items:center;padding-top:8px}
 .big{position:relative;font-size:clamp(96px,30vw,124px);font-weight:300;line-height:1;letter-spacing:-.05em;background:linear-gradient(180deg,#fff 20%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}
 .big.low{background-image:linear-gradient(180deg,#FFD6DE 10%,#FF5C7A)}.big.high{background-image:linear-gradient(180deg,#fff 10%,#F3A6FF)}
-.badge{position:absolute;top:-2px;left:100%;margin-left:-22px;height:24px;padding:0 8px;border-radius:12px;display:flex;align-items:center;gap:3px;font:600 12px var(--mono);color:#fff;-webkit-text-fill-color:#fff;letter-spacing:0;white-space:nowrap;box-shadow:0 0 0 4px #170C2B;z-index:1}
+.num{position:relative}
+.badge{position:absolute;top:6px;left:100%;margin-left:-17px;height:22px;padding:0 7px;border-radius:11px;display:flex;align-items:center;font:600 13px var(--sans);color:#fff;letter-spacing:0;white-space:nowrap;z-index:1}
 .status{font-size:15px;color:#B7B2C9;margin-top:10px;text-align:center}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .seg{display:flex;border-radius:18px;padding:3px}
@@ -123,7 +124,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 <button class="glass sensor" id="sensor" aria-label="Sensor days left" hidden><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#C9B8FF" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="#C9B8FF"/></svg><span id="sensorTxt"></span></button>
 </div>
 <div class="hero">
-<div class="big mono" id="value" style="font-family:var(--sans)">–<span class="badge" id="badge" hidden></span></div>
+<div class="num"><div class="big mono" id="value" style="font-family:var(--sans)">–</div><span class="badge" id="badge" hidden></span></div>
 <div class="status" id="status">&nbsp;</div>
 </div>
 <div>
@@ -267,16 +268,30 @@ function ago(iso){const m=Math.round((Date.now()-Date.parse(iso))/6e4);return m<
 function clock(iso){return new Date(iso).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
 
 // ---------- render ----------
+// Cut a gap in the number around the badge, so the badge looks set into it on any background.
+function cutBadge(){
+  const big=$('value'),b=$('badge');
+  if(b.hidden){big.style.webkitMaskImage=big.style.maskImage='';return}
+  const B=big.getBoundingClientRect(),R=b.getBoundingClientRect(),g=2.5;
+  if(!B.width)return;
+  const x=R.left-B.left-g,y=R.top-B.top-g,w=R.width+2*g,h=R.height+2*g;
+  const r=h/2,W=B.width,H=B.height;
+  // evenodd path: whole box minus a rounded hole around the badge (alpha mask, works in Safari)
+  const d='M0 0H'+W+'V'+H+'H0Z M'+(x+r)+' '+y+'H'+(x+w-r)+'A'+r+' '+r+' 0 0 1 '+(x+w-r)+' '+(y+h)+'H'+(x+r)+'A'+r+' '+r+' 0 0 1 '+(x+r)+' '+y+'Z';
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><path fill-rule="evenodd" d="'+d+'"/></svg>';
+  big.style.webkitMaskImage=big.style.maskImage='url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
+}
+addEventListener('resize',cutBadge);document.fonts&&document.fonts.ready.then(cutBadge);
 function render(){
   const L=state.latest,S=state.settings;
   $('demoNote').hidden=!state.demo;
   if(L){
     const v=Math.round(L.value),zone=v<S.low?'low':v>S.high?'high':'in';
-    const big=$('value');big.firstChild.nodeValue=String(v);big.className='big mono '+(zone==='in'?'':zone);
+    const big=$('value');big.textContent=String(v);big.className='big mono '+(zone==='in'?'':zone);
     const r=rateNow(),d15=Math.round(r*15),trend=L.trend||'unknown';
     const b=$('badge');b.hidden=false;
     b.style.background=trend==='steady'||Math.abs(r)<1?'#6E6A80':r>0?'#1FB45A':'#F0384F';
-    b.innerHTML='<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate('+ARROW[trend]+'deg)"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'+(d15>0?'+':'')+d15;
+    b.textContent=(d15>0?'+':d15<0?'\u2212':'')+Math.abs(d15);cutBadge();
     const words={fallingFast:'falling fast',falling:'falling slowly',steady:'steady',rising:'rising slowly',risingFast:'rising fast',unknown:''}[trend];
     $('status').textContent='mg/dL · '+({low:'Low',high:'High',in:'In range'}[zone])+(words?' · '+words:'');
     $('updated').textContent='Updated '+ago(L.at);
@@ -284,7 +299,7 @@ function render(){
     const f30=Math.round(v+r*30*.6);
     $('insight').textContent=zone==='low'?'You’re low. Treat now and recheck in 15 minutes.':Math.abs(r)<1?'Steady around '+v+'. Nothing to do right now.':(r>0?'Rising. ':'Coming down. ')+'Likely around '+f30+' in 30 minutes.';
   }else{$('updated').textContent=state.serverError?'Can’t reach the sensor':'Waiting for first reading'}
-  if(state.sensorStartedAt){const end=Date.parse(state.sensorStartedAt)+14*864e5,left=Math.max(0,Math.ceil((end-Date.now())/864e5));$('sensor').hidden=false;$('sensorTxt').textContent=left?left+' day'+(left===1?'':'s')+' left':'Replace sensor';$('sensor').dataset.end=new Date(end).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}
+  if(state.sensorStartedAt){const end=Date.parse(state.sensorStartedAt)+14*864e5,left=Math.max(0,Math.ceil((end-Date.now())/864e5));$('sensor').hidden=false;{const txt=left?left+' day'+(left===1?'':'s')+' left':'Replace sensor';if($('sensor').dataset.back)$('sensor').dataset.back=txt;else $('sensorTxt').textContent=txt}$('sensor').dataset.end=new Date(end).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}
   renderRanges();drawChart();renderStats();renderEvents();renderSettings();
   if(state.serverError&&!state.demo)toast(state.serverError.message);
 }
@@ -434,7 +449,11 @@ function go(tab){
 }
 document.querySelector('nav').addEventListener('click',e=>{const t=e.target.closest('button')?.dataset.tab;if(t)go(t)});
 $('logbtn').addEventListener('click',()=>go('log'));
-$('sensor').addEventListener('click',()=>toast('Sensor ends '+($('sensor').dataset.end||'')));
+let sensorFlip;
+$('sensor').addEventListener('click',()=>{const s=$('sensor'),t=$('sensorTxt');if(!s.dataset.end)return;
+  clearTimeout(sensorFlip);if(!s.dataset.back)s.dataset.back=t.textContent;
+  t.textContent='Ends '+s.dataset.end.replace(/^\w+,\s*/,'');
+  sensorFlip=setTimeout(()=>{t.textContent=s.dataset.back;delete s.dataset.back},3000);});
 $('refresh').addEventListener('click',async()=>{
   const b=$('refresh');if(b.classList.contains('spin'))return;b.classList.add('spin');
   try{if(!state.demo)await api('/api/poll',{method:'POST'}).catch(()=>{});await load();await new Promise(r=>setTimeout(r,400))}finally{b.classList.remove('spin')}
