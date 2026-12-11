@@ -99,7 +99,7 @@ h1{margin:0;padding:6px 4px 0;font-size:34px;font-weight:600;letter-spacing:-.02
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 16px}
 .row+.row{border-top:1px solid var(--line)}
 .row .t{display:flex;flex-direction:column}
-.erow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:16px;padding:14px 16px}.erow .t{gap:4px;min-width:0;overflow-wrap:anywhere}.etime{white-space:nowrap;line-height:22px;text-align:right}
+.erow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:16px;padding:14px 16px}.erow .t{gap:4px;min-width:0;overflow-wrap:anywhere}.etime{white-space:nowrap;line-height:22px;text-align:right}.lrow{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}.lrow .etime{align-self:start}.lic{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;flex:none}
 .step{display:flex;align-items:center;background:rgba(255,255,255,.08);border-radius:10px}
 .step button{width:44px;height:34px;font-size:20px}.step span{min-width:40px;text-align:center;font-weight:600}
 .sw{width:51px;height:31px;flex:none;border-radius:16px;padding:2px;display:flex;background:rgba(255,255,255,.16);transition:background .2s}
@@ -234,7 +234,7 @@ function demoData(){
   const d=142-a[288];for(let i=252;i<=288;i++)a[i]+=d*(i-252)/36;
   const pts=a.map((v,i)=>({value:Math.round(v),at:new Date(now-(288-i)*300000).toISOString()}));
   return{a1c:{pct:6.6,mmol:49,days:2,preliminary:true,need:14,readyOn:new Date(now+12*864e5).toISOString().slice(0,10)},slackApp:true,slackWorkspaces:[{teamId:'T1',userId:'U1',teamName:'Office'}],history:pts,latest:{...pts[288],trend:'rising'},meals:[70,217,282].map(i=>pts[i].at),sensorStartedAt:new Date(now-5*864e5).toISOString(),
-    events:[{at:new Date(now-120*6e4).toISOString(),kind:'resolved',text:'high ended',channels:[]},{at:new Date(now-158*6e4).toISOString(),kind:'high',text:'🟠 High: 186 mg/dL (+1.4/min)',channels:['slack','whatsapp']},{at:new Date(now-620*6e4).toISOString(),kind:'low',text:'🔴 Low: 66 mg/dL',channels:['whatsapp']}]};
+    events:[{at:new Date(now-20*6e4).toISOString(),kind:'resolved',text:'fallingFast ended',channels:[]},{at:new Date(now-26*6e4).toISOString(),kind:'fallingFast',text:'⬇️ Falling fast: 88 mg/dL (-2.2/min)',channels:['iphone','slack']},{at:new Date(now-70*6e4).toISOString(),kind:'stale',text:'⚪ No new glucose reading since '+new Date(now-95*6e4).toISOString().slice(11,16)+' UTC (last 75 mg/dL). Check the sensor and phone.',channels:['iphone','slack']},{at:new Date(now-120*6e4).toISOString(),kind:'resolved',text:'high ended',channels:[]},{at:new Date(now-158*6e4).toISOString(),kind:'high',text:'🟠 High: 186 mg/dL (+1.4/min)',channels:['slack','whatsapp']},{at:new Date(now-620*6e4).toISOString(),kind:'low',text:'🔴 Low: 66 mg/dL',channels:['whatsapp']}]};
 }
 async function api(path,opts={}){
   const token=store.get('token');
@@ -397,8 +397,19 @@ function renderEvents(){
     const prev=ev.find(x=>x.kind===e.kind&&x.text===e.text&&Math.abs(Date.parse(x.at)-Date.parse(e.at))<=6e5);
     if(prev&&e.kind!=='resolved'){for(const c of chans)if(!prev.channels.includes(c))prev.channels.push(c)}else ev.push({...e,channels:chans})}
   const NAMES={low:'Low',high:'High',fallingFast:'Falling fast',stale:'No new reading'};
-  $('events').innerHTML=ev.length?ev.map(e=>{const done=e.kind==='resolved';const title=done?'Back in range':e.text;const sub=done?(NAMES[e.text.split(' ')[0]]||'Alert')+' ended':(n=>n.length?'Sent to '+(n.length>1?n.slice(0,-1).join(', ')+' and '+n[n.length-1]:n[0]):'Not sent')(['iphone','slack','whatsapp'].filter(c=>e.channels.includes(c)).map(c=>({whatsapp:'WhatsApp',slack:'Slack',iphone:'iPhone'})[c]));
-  return '<div class="row erow"><div class="t"><span>'+esc(title)+'</span><span class="sub">'+esc(sub)+'</span></div><span class="sub mono etime">'+esc(clock(e.at))+'</span></div>'}).join(''):'<div class="row"><span class="sub">No alerts yet. When one goes out to WhatsApp or Slack it shows here.</span></div>';
+  const LOGK={low:['#FF5C72','<path d="M12 5v14M6 13l6 6 6-6"/>','Low'],high:['#E27BFF','<path d="M12 19V5M6 11l6-6 6 6"/>','High'],fallingFast:['#FF9F43','<path d="M7 5l5 5 5-5M7 12l5 5 5-5"/>','Falling fast'],stale:['#A9A5BC','<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>','No new reading'],resolved:['#34D17A','<path d="M5 12.5l4.5 4.5L19 7.5"/>','Back in range']};
+  const sentTo=e=>(n=>n.length?'Sent to '+(n.length>1?n.slice(0,-1).join(', ')+' and '+n[n.length-1]:n[0]):'Not sent')(['iphone','slack','whatsapp'].filter(c=>e.channels.includes(c)).map(c=>({whatsapp:'WhatsApp',slack:'Slack',iphone:'iPhone'})[c]));
+  // Old server texts carry an emoji and UTC times: read the parts and show them cleanly in local time.
+  const logRow=e=>{const k=LOGK[e.kind]||LOGK.stale,t=e.text||'';let title=k[2],val='',sub;
+    if(e.kind==='resolved'){sub=(NAMES[t.split(' ')[0]]||'Alert')+' ended'}
+    else{const still=/\bStill\b/.test(t);if(still)title='Still '+title.toLowerCase();
+      const v=t.match(/(\d+) mg\/dL/),r=t.match(/\(([+-]?\d+(?:\.\d+)?)\/min\)/),u=t.match(/since (\d\d):(\d\d) UTC/);
+      const parts=[];
+      if(e.kind==='stale'){if(u){const d=new Date(e.at);d.setUTCHours(+u[1],+u[2],0,0);if(d>new Date(e.at))d.setUTCDate(d.getUTCDate()-1);parts.push((v?'Last '+v[1]+' at ':'Last reading ')+clock(d.toISOString()))}}
+      else{if(v)val=v[1];if(r){const n=+r[1];parts.push((n>0?'+':n<0?'−':'')+Math.abs(n).toFixed(1)+' mg/dL per min')}}
+      parts.push(sentTo(e));sub=parts.join(' · ')}
+    return '<div class="row erow lrow"><span class="lic" style="background:'+k[0]+'29"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="'+k[0]+'" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">'+k[1]+'</svg></span><div class="t"><span>'+esc(title)+(val?' <span style="color:'+k[0]+'">'+esc(val)+'</span>':'')+'</span><span class="sub">'+esc(sub)+'</span></div><span class="sub mono etime">'+esc(clock(e.at))+'</span></div>'};
+  $('events').innerHTML=ev.length?ev.map(logRow).join(''):'<div class="row"><span class="sub">No alerts yet. When one goes out to WhatsApp or Slack it shows here.</span></div>';
 }
 const SLACK_ICON='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#E01E5A" d="M5.1 15.1a2.1 2.1 0 1 1-2.1-2.1h2.1zm1 0a2.1 2.1 0 0 1 4.2 0v5.3a2.1 2.1 0 1 1-4.2 0z"/><path fill="#36C5F0" d="M8.9 5.1A2.1 2.1 0 1 1 11 3v2.1zm0 1a2.1 2.1 0 0 1 0 4.2H3.6a2.1 2.1 0 1 1 0-4.2z"/><path fill="#2EB67D" d="M18.9 8.9A2.1 2.1 0 1 1 21 11h-2.1zm-1 0a2.1 2.1 0 0 1-4.2 0V3.6a2.1 2.1 0 1 1 4.2 0z"/><path fill="#ECB22E" d="M15.1 18.9A2.1 2.1 0 1 1 13 21v-2.1zm0-1a2.1 2.1 0 0 1 0-4.2h5.3a2.1 2.1 0 1 1 0 4.2z"/></svg>';
 function renderSlack(){
