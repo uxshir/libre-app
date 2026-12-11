@@ -44,7 +44,7 @@ main::-webkit-scrollbar{display:none}
 .card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:20px}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .sub{font-size:13px;color:var(--mute)}
-.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}.top>:last-child{justify-self:end}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:44px}.top>:last-child{justify-self:end}
 .sensor{height:36px;padding:0 12px;border-radius:18px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#E9E4FA;white-space:nowrap}
 .round{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--lilac)}
 .hero{display:flex;flex-direction:column;align-items:center;padding-top:8px}
@@ -82,7 +82,6 @@ main::-webkit-scrollbar{display:none}
 .a1v{display:flex;align-items:baseline;gap:10px;margin-top:12px}
 .a1v b{font-size:56px;font-weight:300;letter-spacing:-.04em;line-height:1;background:linear-gradient(180deg,#fff 20%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}.a1v b small{font-size:26px}
 .a1v b.wait{background:none;color:#5E5A6E;-webkit-text-fill-color:#5E5A6E}
-@keyframes spin{to{transform:rotate(360deg)}}#refresh.spin svg{animation:spin .8s linear infinite}
 .pre{font:600 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#C9B8FF;background:rgba(155,107,255,.18);padding:3px 7px;border-radius:8px}
 .a1steps{display:flex;gap:3px;margin-top:12px}.a1steps span{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.1)}.a1steps span.on{background:var(--violet)}
 .avg{border-radius:24px;padding:20px;background:linear-gradient(120deg,#6A1BEA,#4B4FD8 50%,#2FA8DC);box-shadow:0 12px 40px rgba(106,27,234,.35)}
@@ -119,7 +118,7 @@ nav button[aria-current=page]{color:var(--lilac)}
 
 <section class="view on" id="v-home" aria-label="Home">
 <div class="top">
-<button class="glass round" aria-label="Refresh" id="refresh"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="#F4F2FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<span aria-hidden="true"></span>
 <div style="display:flex;flex-direction:column;align-items:center"><span style="font-size:17px;font-weight:600">Today</span><span class="sub" style="font-size:12px" id="updated">Loading…</span></div>
 <button class="glass sensor" id="sensor" aria-label="Sensor days left" hidden><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#C9B8FF" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="#C9B8FF"/></svg><span id="sensorTxt"></span></button>
 </div>
@@ -454,10 +453,6 @@ $('sensor').addEventListener('click',()=>{const s=$('sensor'),t=$('sensorTxt');i
   clearTimeout(sensorFlip);if(!s.dataset.back)s.dataset.back=t.textContent;
   t.textContent='Ends '+s.dataset.end.replace(/^\w+,\s*/,'');
   sensorFlip=setTimeout(()=>{t.textContent=s.dataset.back;delete s.dataset.back},3000);});
-$('refresh').addEventListener('click',async()=>{
-  const b=$('refresh');if(b.classList.contains('spin'))return;b.classList.add('spin');
-  try{if(!state.demo)await api('/api/poll',{method:'POST'}).catch(()=>{});await load();await new Promise(r=>setTimeout(r,400))}finally{b.classList.remove('spin')}
-});
 window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['home','log','alerts'].includes(t))go(t)});
 // Coming back from Slack (or from the background): refresh what's connected.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
