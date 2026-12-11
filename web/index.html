@@ -69,7 +69,7 @@ main::-webkit-scrollbar{display:none}
 .tip span{font:10px/1.2 var(--mono);color:#9A96AC;white-space:nowrap}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
 .insight{border-radius:24px;padding:16px;display:flex;gap:14px;align-items:center;background:rgba(28,26,36,.82)}
-.insight .ic{width:48px;height:48px;flex:none;border-radius:24px;background:#000;display:grid;place-items:center}
+.insight .ic{width:48px;height:48px;flex:none;border-radius:24px;background:rgba(169,165,188,.16);display:grid;place-items:center;--c:#A9A5BC}.insight .ic svg path,.insight .ic svg circle{stroke:var(--c)}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .stat{padding:16px;background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03))}
 .stat b{display:block;font-size:40px;font-weight:300;letter-spacing:-.03em}
@@ -138,8 +138,8 @@ nav button[aria-current=page]{color:var(--lilac)}
 <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Glucose graph. Touch to see past values."></svg><div class="tip" id="tip" aria-live="polite"></div></div>
 <div class="ticks mono" id="ticks"></div>
 </div>
-<div class="glass insight"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" id="insightArrow"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="#F4F2FA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:17px;line-height:1.3;font-weight:500" id="insight">&nbsp;</span><span class="sub">Forecast from your last 15 minutes</span></div></div>
+<div class="glass insight"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" id="insightArrow"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="#F4F2FA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:17px;line-height:1.3;font-weight:500" id="insight">&nbsp;</span><span class="sub" id="insightSub">Forecast from your last 15 minutes</span></div></div>
 <div class="card sum">
 <div class="cap" id="sumcap">Last 3 hours</div>
 <div class="sum3"><div><b id="tir">–</b><span class="sub">In range</span></div><div><b id="avg">–</b><span class="sub">Average</span></div><div><b id="lows">–</b><span class="sub">Lows</span></div></div>
@@ -298,9 +298,15 @@ function render(){
     const words={fallingFast:'falling fast',falling:'falling slowly',steady:'steady',rising:'rising slowly',risingFast:'rising fast',unknown:''}[trend];
     $('status').textContent='mg/dL · '+({low:'Low',high:'High',in:'In range'}[zone])+(words?' · '+words:'');
     $('updated').textContent='Updated '+ago(L.at);
-    $('insightArrow').style.transform='rotate('+ARROW[trend]+'deg)';
+    // Insight icon: soft tint in the state's color (Shir's pick). Stale shows a clock and the reading's age.
+    const ageMin=(Date.now()-Date.parse(L.at))/6e4,stale=ageMin>=(S.staleAfterMinutes||20);
+    const col=stale?'#A9A5BC':zone==='low'?'#FF5C72':zone==='high'?'#E27BFF':Math.abs(r)<1?'#A9A5BC':r>0?'#34D17A':'#FF5C72';
+    const ic=$('insightArrow').parentNode;ic.style.setProperty('--c',col);ic.style.background=col+'29';
+    $('insightArrow').innerHTML=stale?'<circle cx="12" cy="12" r="8" fill="none" stroke-width="2.2"/><path d="M12 8v4.5l3 2" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>':'<path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+    $('insightArrow').style.transform=stale?'':'rotate('+(zone==='low'&&Math.abs(r)<1?90:ARROW[trend])+'deg)';
+    $('insightSub').textContent=stale?'Last reading '+new Date(L.at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'Forecast from your last 15 minutes';
     const f30=Math.round(v+r*30*.6);
-    $('insight').textContent=zone==='low'?'You’re low. Treat now and recheck in 15 minutes.':Math.abs(r)<1?'Steady around '+v+'. Nothing to do right now.':(r>0?'Rising. ':'Coming down. ')+'Likely around '+f30+' in 30 minutes.';
+    $('insight').textContent=stale?'No new reading for '+Math.round(ageMin)+' minutes. Check the LibreLink app.':zone==='low'?'You’re low. Treat now and recheck in 15 minutes.':Math.abs(r)<1?'Steady around '+v+'. Nothing to do right now.':(r>0?'Rising. ':'Coming down. ')+'Likely around '+f30+' in 30 minutes.';
   }else{$('updated').textContent=state.serverError?'Can’t reach the sensor':'Waiting for first reading'}
   if(state.sensorStartedAt){const end=Date.parse(state.sensorStartedAt)+14*864e5,left=Math.max(0,Math.ceil((end-Date.now())/864e5));$('sensor').hidden=false;{const txt=left?left+' day'+(left===1?'':'s')+' left':'Replace sensor';if($('sensor').dataset.back)$('sensor').dataset.back=txt;else $('sensorTxt').textContent=txt}$('sensor').dataset.end=new Date(end).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}
   renderRanges();drawChart();renderStats();renderEvents();renderSettings();
