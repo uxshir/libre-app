@@ -20,4 +20,9 @@ describe('widget', () => {
     expect(d.average).toBe(94);
     expect(widgetData(null, [], DEFAULT_SETTINGS).value).toBeNull();
   });
+  it('derives the arrow from the same 15-min change it shows', () => {
+    const d = widgetData({ value: 120, at: at(0), trend: 'steady' }, [{ value: 136, at: at(-15) }, { value: 120, at: at(0) }], DEFAULT_SETTINGS);
+    expect(d.delta15).toBe(-16);
+    expect(d.trend).toBe('falling');
+  });
 });

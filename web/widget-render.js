@@ -321,9 +321,11 @@ function lock(s, family) {
     w.addSpacer();
     return w;
   }
-  // rectangular: number, arrow and change; trend in words and time underneath. No box, no graphics.
+  // rectangular: number, arrow and change; trend in words and time underneath.
+  // iOS's own translucent backdrop keeps it readable on busy wallpapers (custom colors aren't allowed on the lock screen).
   const WORDS = { fallingFast: "Falling fast", falling: "Falling slowly", steady: "Steady", rising: "Rising slowly", risingFast: "Rising fast" };
-  w.setPadding(0, 2, 0, 0);
+  w.addAccessoryWidgetBackground = true;
+  w.setPadding(6, 10, 6, 8);
   const top = w.addStack();
   top.layoutHorizontally();
   top.bottomAlignContent();

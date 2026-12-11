@@ -18,6 +18,8 @@ export interface WidgetData {
   average: number | null;
 }
 
+export const trendFromRate = (r: number) => (r <= -2 ? 'fallingFast' : r <= -1 ? 'falling' : r >= 2 ? 'risingFast' : r >= 1 ? 'rising' : 'steady');
+
 export function widgetData(latest: { value: number; at: string; trend: string } | null, recent: { value: number; at: string }[], settings: AlertSettings): WidgetData {
   const empty = { value: null, at: null, trend: 'unknown', delta15: null, low: settings.low, high: settings.high, spark: [], timeInRange: null, average: null };
   if (!latest) return empty;
@@ -37,7 +39,8 @@ export function widgetData(latest: { value: number; at: string; trend: string } 
   return {
     value: latest.value,
     at: latest.at,
-    trend: latest.trend,
+    // Arrow and words follow the same 15-min change the widget shows, so "-16" never sits next to "Steady".
+    trend: base ? trendFromRate((latest.value - base.value) / ((t - Date.parse(base.at)) / 6e4)) : latest.trend,
     delta15: base ? Math.round(latest.value - base.value) : null,
     low: settings.low,
     high: settings.high,
