@@ -321,36 +321,42 @@ function lock(s, family) {
     w.addSpacer();
     return w;
   }
-  // rectangular: number, arrow and change; trend in words and time underneath.
-  // iOS's own translucent backdrop keeps it readable on busy wallpapers (custom colors aren't allowed on the lock screen).
+  // rectangular: drawn as one image, a soft rounded glass backdrop with the text inside.
+  // (Scriptable's own lock screen backdrop is a hard square, and iOS ignores background images there.)
   const WORDS = { fallingFast: "Falling fast", falling: "Falling slowly", steady: "Steady", rising: "Rising slowly", risingFast: "Rising fast" };
-  w.addAccessoryWidgetBackground = true;
-  w.setPadding(6, 10, 6, 8);
-  const top = w.addStack();
-  top.layoutHorizontally();
-  top.bottomAlignContent();
-  const v = top.addText(value);
-  v.font = Font.semiboldSystemFont(28);
-  v.lineLimit = 1;
+  const W = 160, H = 70;
+  const dc = new DrawContext();
+  dc.size = new Size(W, H);
+  dc.opaque = false;
+  dc.respectScreenScale = true;
+  const bg = new Path();
+  bg.addRoundedRect(new Rect(0, 0, W, H), 18, 18);
+  dc.addPath(bg);
+  dc.setFillColor(col("#FFFFFF", 0.22));
+  dc.fillPath();
+  const x0 = 13;
+  dc.setTextColor(col("#FFFFFF"));
+  dc.setFont(Font.semiboldSystemFont(28));
+  dc.drawText(value, new Point(x0, 8));
+  // No text measuring in Scriptable: estimate digit widths ("1" is narrower).
+  let x = x0 + [...value].reduce((t, ch) => t + (ch === "1" ? 12 : 16.5), 0) + 6;
   if (a) {
-    top.addSpacer(6);
-    const t = top.addText(a);
-    t.font = Font.semiboldSystemFont(21);
+    dc.setFont(Font.semiboldSystemFont(21));
+    dc.drawText(a, new Point(x, 13));
+    x += 22;
   }
   if (s.kind !== "stale" && s.kind !== "none" && s.d.delta15 != null) {
-    top.addSpacer(6);
-    const dl = top.addText((s.d.delta15 > 0 ? "+" : s.d.delta15 < 0 ? "−" : "") + Math.abs(s.d.delta15));
-    dl.font = Font.semiboldSystemFont(15);
-    dl.textColor = col("#FFFFFF", 0.7);
+    dc.setTextColor(col("#FFFFFF", 0.72));
+    dc.setFont(Font.semiboldSystemFont(15));
+    dc.drawText((s.d.delta15 > 0 ? "+" : s.d.delta15 < 0 ? "−" : "") + Math.abs(s.d.delta15), new Point(x + 2, 18));
   }
-  top.addSpacer();
-  w.addSpacer(3);
   const line = s.kind === "none" ? "No connection" : s.kind === "stale" ? "Stale · " + agoShort(s.age) + " ago" : (WORDS[s.d.trend] ? WORDS[s.d.trend] + " · " : "") + agoShort(s.age);
-  const sub = w.addText(line);
-  sub.font = Font.systemFont(13);
-  sub.textColor = col("#FFFFFF", 0.7);
-  sub.lineLimit = 1;
-  sub.minimumScaleFactor = 0.8;
+  dc.setTextColor(col("#FFFFFF", 0.72));
+  dc.setFont(Font.systemFont(13));
+  dc.drawText(line, new Point(x0, 44));
+  w.setPadding(0, 0, 0, 0);
+  const img = w.addImage(dc.getImage());
+  img.imageSize = new Size(W, H);
   return w;
 }
 
