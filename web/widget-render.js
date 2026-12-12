@@ -282,14 +282,66 @@ function divider(w) {
   d.backgroundColor = col("#FFFFFF", 0.1);
 }
 
+// ---------- quiet mode (widget Parameter "quiet") ----------
+// For a second person who only needs to step in when something has gone on too long.
+// Optional settings in the Parameter, e.g. "quiet low=20 high=120 urgent=55 nodata=60".
+function quietRules() {
+  const p = String(args.widgetParameter || "").trim().toLowerCase();
+  if (!p.startsWith("quiet")) return null;
+  const r = { low: 20, high: 120, urgent: 55, nodata: 60 };
+  for (const m of p.matchAll(/(low|high|urgent|nodata)\s*=\s*(\d+)/g)) r[m[1]] = Number(m[2]);
+  return r;
+}
+// How long (minutes, up to now) the newest run of readings has met test.
+function streak(s, test) {
+  const pts = s.d.spark || [];
+  let start = null;
+  for (let i = pts.length - 1; i >= 0 && test(pts[i][1]); i--) start = pts[i][0];
+  if (start == null) start = s.at.getTime();
+  return Math.round((Date.now() - start) / 60000);
+}
+const inRange = (s) => s.v != null && s.v >= s.d.low && s.v <= s.d.high;
+const dur = (m) => (m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : ""));
+// What the quiet widget should say: null means "nothing for you to do".
+function quietAlert(s, r) {
+  if (s.kind === "none") return { label: "NO DATA", value: "—", bottom: "Open Sweetspot" };
+  if (s.age >= r.nodata) return { label: "NO DATA", value: "—", bottom: "Last reading " + s.v + " mg/dL" };
+  if (s.v < r.urgent) return { label: "URGENT LOW", urgent: true };
+  if (s.v < s.d.low) {
+    const m = streak(s, (v) => v < s.d.low);
+    if (m >= r.low) return { label: "LOW", bottom: "Low for " + dur(m) };
+  }
+  if (s.v > s.d.high) {
+    const m = streak(s, (v) => v > s.d.high);
+    if (m >= r.high) return { label: "HIGH", bottom: "High for " + dur(m) };
+  }
+  return null;
+}
+
 // ---------- lock screen (iOS tints these one color) ----------
 function lock(s, family) {
   const w = new ListWidget();
-  const value = s.v == null ? "—" : String(s.v);
+  const rules = quietRules();
+  const q = rules ? quietAlert(s, rules) : null;
+  const fine = rules && !q;
+  let value = q && q.value ? q.value : s.v == null ? "—" : String(s.v);
   const ARROWS = { "arrow.down": "↓", "arrow.down.right": "↘", "arrow.right": "→", "arrow.up.right": "↗", "arrow.up": "↑" };
-  const a = s.symbol ? ARROWS[s.symbol] : "";
+  const a = q && q.value ? "" : s.symbol ? ARROWS[s.symbol] : "";
   if (family === "accessoryInline") {
-    w.addText(s.kind === "none" ? "Sweetspot —" : value + " " + a + " · " + agoShort(s.age));
+    if (fine) w.addText(inRange(s) ? "✓ In range" : "✓ Nothing to do");
+    else if (q) w.addText(q.label + (q.value ? "" : " " + value + " " + a) + (q.bottom && !q.value ? " · " + q.bottom.replace(/^\w+ for /, "") : ""));
+    else w.addText(s.kind === "none" ? "Sweetspot —" : value + " " + a + " · " + agoShort(s.age));
+    return w;
+  }
+  if (fine && family === "accessoryCircular") {
+    w.addAccessoryWidgetBackground = true;
+    w.addSpacer();
+    const row = w.addStack();
+    row.addSpacer();
+    const t = row.addText("✓");
+    t.font = Font.semiboldRoundedSystemFont(22);
+    row.addSpacer();
+    w.addSpacer();
     return w;
   }
   if (family === "accessoryCircular") {
@@ -331,7 +383,8 @@ function lock(s, family) {
   const bg = new Path();
   bg.addRoundedRect(new Rect(0, 0, W, H), 18, 18);
   dc.addPath(bg);
-  dc.setFillColor(col("#FFFFFF", 0.22));
+  // Quiet mode: urgent low gets brighter glass (iOS shows lock screen widgets in one tint, so no red).
+  dc.setFillColor(col("#FFFFFF", q && q.urgent ? 0.44 : 0.22));
   dc.fillPath();
   // Shir's pick: "GLUCOSE" + time ago on top, number + mg/dL + arrow, then trend words.
   const WORDS = { fallingFast: "Falling fast", falling: "Falling slowly", steady: "Steady", rising: "Rising slowly", risingFast: "Rising fast" };
@@ -339,10 +392,16 @@ function lock(s, family) {
   const x0 = 14;
   const soft = col("#FFFFFF", 0.7);
   const right = s.kind === "none" ? "Offline" : ago(s.age);
-  const bottom = s.kind === "none" ? "Open Sweetspot" : s.kind === "stale" ? "No new reading" : WORDS[s.d.trend] || "";
+  let bottom = s.kind === "none" ? "Open Sweetspot" : s.kind === "stale" ? "No new reading" : WORDS[s.d.trend] || "";
+  if (q && q.bottom) bottom = q.bottom;
+  // Shir's pick for quiet mode "all fine": same card, a headline in the number's place.
+  if (fine) {
+    value = inRange(s) ? "In range" : "No action";
+    bottom = inRange(s) ? "Nothing to do" : "Nothing to do yet";
+  }
   dc.setTextColor(soft);
   dc.setFont(Font.semiboldSystemFont(11));
-  dc.drawText("GLUCOSE", new Point(x0, 7));
+  dc.drawText(q ? q.label : "GLUCOSE", new Point(x0, 7));
   dc.setTextAlignedRight();
   dc.drawTextInRect(right, new Rect(60, 7, W - 60 - x0, 15));
   dc.setTextAlignedLeft();
@@ -351,13 +410,13 @@ function lock(s, family) {
   dc.drawText(value, new Point(x0, 21));
   // No text measuring in Scriptable: estimate digit widths ("1" is narrower).
   let x = x0 + [...value].reduce((t, ch) => t + (ch === "1" ? 10.7 : 14.7), 0) + 6;
-  if (s.kind !== "none") {
+  if (s.kind !== "none" && !fine && !(q && q.value)) {
     dc.setTextColor(soft);
     dc.setFont(Font.semiboldSystemFont(12));
     dc.drawText("mg/dL", new Point(x, 33));
     x += 38;
   }
-  if (a) {
+  if (a && !fine) {
     dc.setTextColor(col("#FFFFFF"));
     dc.setFont(Font.semiboldSystemFont(19));
     dc.drawText(a, new Point(x + 2, 24));
