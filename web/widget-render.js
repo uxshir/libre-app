@@ -300,7 +300,6 @@ function streak(s, test) {
   if (start == null) start = s.at.getTime();
   return Math.round((Date.now() - start) / 60000);
 }
-const inRange = (s) => s.v != null && s.v >= s.d.low && s.v <= s.d.high;
 const dur = (m) => (m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : ""));
 // What the quiet widget should say: null means "nothing for you to do".
 function quietAlert(s, r) {
@@ -328,7 +327,7 @@ function lock(s, family) {
   const ARROWS = { "arrow.down": "↓", "arrow.down.right": "↘", "arrow.right": "→", "arrow.up.right": "↗", "arrow.up": "↑" };
   const a = q && q.value ? "" : s.symbol ? ARROWS[s.symbol] : "";
   if (family === "accessoryInline") {
-    if (fine) w.addText(inRange(s) ? "✓ In range" : "✓ Nothing to do");
+    if (fine) w.addText("✓ All good");
     else if (q) w.addText(q.label + (q.value ? "" : " " + value + " " + a) + (q.bottom && !q.value ? " · " + q.bottom.replace(/^\w+ for /, "") : ""));
     else w.addText(s.kind === "none" ? "Sweetspot —" : value + " " + a + " · " + agoShort(s.age));
     return w;
@@ -394,10 +393,11 @@ function lock(s, family) {
   const right = s.kind === "none" ? "Offline" : ago(s.age);
   let bottom = s.kind === "none" ? "Open Sweetspot" : s.kind === "stale" ? "No new reading" : WORDS[s.d.trend] || "";
   if (q && q.bottom) bottom = q.bottom;
-  // Shir's pick for quiet mode "all fine": same card, a headline in the number's place.
+  // Quiet mode calm card (Shir's pick): same card, "All good" in the number's place.
+  // Two states only: calm or alert. Short lows/highs look like any calm moment.
   if (fine) {
-    value = inRange(s) ? "In range" : "No action";
-    bottom = inRange(s) ? "Nothing to do" : "Nothing to do yet";
+    value = "All good";
+    bottom = "Nothing for you to do";
   }
   dc.setTextColor(soft);
   dc.setFont(Font.semiboldSystemFont(11));
