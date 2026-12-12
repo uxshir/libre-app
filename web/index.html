@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sweetspot</title>
+<meta name="claude:search" content="A dark, glowing glucose app for iPhone. It shows the current glucose value large with a trend badge, a gradient graph of the last hours with meals, time in range and averages, a log of alerts, and alert settings for sounds, WhatsApp and Slack. Similar to a continuous glucose monitor companion app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050507">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sweetspot">
+<meta name="application-name" content="Sweetspot">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png?v=3">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE calm, precise, night-time instrument
+   IDEA a glowing glucose meter you glance at
+   PICTURE the large live number and its gradient trace
+   COLOUR near-black ground, violet glow, blue-to-magenta trace, green/red trend badge
+   TYPE Figtree (stand-in for Proxima Nova) + Geist Mono for data
+   LAYOUT full-bleed phone column, safe areas, tab bar at the bottom */
+:root{color-scheme:dark;--bg:#050507;--ink:#F4F2FA;--mute:#9A96AC;--line:rgba(255,255,255,.08);--glass:rgba(255,255,255,.06);--violet:#9B6BFF;--lilac:#C9B8FF;
+--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sans:"Proxima Nova",Figtree,-apple-system,system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,SFMono-Regular,monospace}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg)}
+body{color:var(--ink);font:16px/1.4 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input{font:inherit;color:inherit}
+/* No pinch or double-tap zoom: it's an app, not a page */
+html,body,button,input,a{touch-action:manipulation}
+input,select,textarea{font-size:max(16px,1em)}
+button{border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--lilac);outline-offset:2px}
+.app{position:relative;height:var(--app-h,100dvh);max-width:480px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;
+background:radial-gradient(130% 55% at 50% 12%,rgba(112,48,210,.45),rgba(40,16,80,.16) 45%,transparent 70%),var(--bg)}
+@media(min-width:600px){body{display:grid;place-items:center;background:#111016}.app{height:min(900px,calc(100dvh - 48px));width:420px;border-radius:44px;box-shadow:0 0 0 10px #1d1b24,0 30px 80px rgba(0,0,0,.6)}}
+.ptr{position:absolute;left:50%;top:calc(var(--sat) + 6px);width:30px;height:30px;margin-left:-15px;border-radius:15px;display:grid;place-items:center;opacity:0;pointer-events:none;z-index:5;transform:translateY(-10px)}
+.ptr svg{width:20px;height:20px}.ptr.spin svg{animation:ptrspin .8s linear infinite}@keyframes ptrspin{to{transform:rotate(360deg)}}
+#v-home.pulling{transition:none}#v-home{transition:transform .3s ease}
+.skel{display:none}#v-home.loading>:not(.top):not(.skel){display:none}#v-home.loading .skel{display:block}
+.sk{background:linear-gradient(90deg,rgba(255,255,255,.06) 0%,rgba(255,255,255,.12) 40%,rgba(255,255,255,.06) 80%);background-size:300% 100%;animation:sk 1.6s ease-in-out infinite;border-radius:10px}
+@keyframes sk{0%{background-position:100% 0}100%{background-position:-50% 0}}
+#v-home.loading #updated{display:inline-block;width:110px;height:10px;margin-top:6px;color:transparent;overflow:hidden;background:linear-gradient(90deg,rgba(255,255,255,.06) 0%,rgba(255,255,255,.12) 40%,rgba(255,255,255,.06) 80%);background-size:300% 100%;animation:sk 1.6s ease-in-out infinite;border-radius:5px}
+.sensor[hidden]{display:none}#v-home.loading #sensor{display:none}#v-home:not(.loading) .sksens{display:none}
+.skel .graph{position:relative;height:220px;margin-top:18px}.skel .graph i{position:absolute;left:0;right:0;border-top:1px dashed rgba(255,255,255,.12)}
+main{flex:1;overflow-y:auto;scrollbar-width:none;padding:calc(var(--sat) + 12px) 16px 24px;overscroll-behavior:contain}
+main::-webkit-scrollbar{display:none}
+.view{display:none;flex-direction:column;gap:16px}.view.on{display:flex}
+.glass{background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+.card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:20px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.sub{font-size:13px;color:var(--mute)}
+.top{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;min-height:44px}.top>:last-child{justify-self:end}
+.top{position:relative}.top .sensor,.top .sksens{position:absolute;right:0;top:50%;margin-top:-18px}.top .sensor{justify-content:flex-end}.sensor svg{flex:none}.sensor{transition:width .38s cubic-bezier(.2,.8,.2,1);overflow:hidden;height:36px;padding:0 12px;border-radius:18px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#E9E4FA;white-space:nowrap}
+.round{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--lilac)}
+.hero{display:flex;flex-direction:column;align-items:center;padding-top:8px}
+.big{position:relative;font-size:clamp(96px,30vw,124px);font-weight:300;line-height:1;letter-spacing:-.05em;background:linear-gradient(180deg,#fff 20%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}
+.big.low{background-image:linear-gradient(180deg,#FFD6DE 10%,#FF5C7A)}.big.high{background-image:linear-gradient(180deg,#fff 10%,#F3A6FF)}
+.num{position:relative}
+.badge{position:absolute;top:6px;left:100%;margin-left:-17px;height:22px;padding:0 7px;border-radius:11px;display:flex;align-items:center;font:600 13px var(--sans);color:#fff;letter-spacing:0;white-space:nowrap;z-index:1}
+.status{font-size:15px;color:#B7B2C9;margin-top:10px;text-align:center}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.seg{display:flex;border-radius:18px;padding:3px}
+.seg button{height:32px;padding:0 12px;border-radius:15px;font-size:13px;font-weight:500;color:#A9A4BC;white-space:nowrap}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.pill{height:40px;padding:0 16px;border-radius:20px;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:500}
+.fig{position:relative;height:220px;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.tip{position:absolute;left:0;top:0;z-index:2;display:none;flex-direction:column;align-items:center;padding:5px 10px 6px;border-radius:12px;pointer-events:none;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.tip.on{display:flex}
+.tip b{font-size:20px;font-weight:400;letter-spacing:-.02em;line-height:1.1;background:linear-gradient(180deg,#fff 30%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tip b.low{background-image:linear-gradient(180deg,#FFD6DE,#FF5C7A)}
+.tip span{font:10px/1.2 var(--mono);color:#9A96AC;white-space:nowrap}.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.insight{border-radius:24px;padding:16px;display:flex;gap:14px;align-items:center;background:rgba(28,26,36,.82)}
+.insight .ic{width:48px;height:48px;flex:none;border-radius:24px;background:rgba(169,165,188,.16);display:grid;place-items:center;--c:#A9A5BC}.insight .ic svg path,.insight .ic svg circle{stroke:var(--c)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stat{padding:16px;background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03))}
+.stat b{display:block;font-size:40px;font-weight:300;letter-spacing:-.03em}
+.meter{display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:12px;background:rgba(255,255,255,.08)}
+.sum,.a1c{padding:18px}
+.cap{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#8C889C}
+.capr{display:flex;justify-content:space-between;align-items:center}
+.sum3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+.sum3>div{display:flex;flex-direction:column;gap:6px}.sum3>div+div{border-left:1px solid var(--line);padding-left:14px}
+.sum3 b{font-size:34px;font-weight:300;letter-spacing:-.03em;line-height:1}.sum3 b small{font-size:13px;color:var(--mute);margin-left:4px;letter-spacing:0}
+.rbar{display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden;margin-top:16px}.rbar>*{min-width:0}
+.rleg{display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:var(--mute)}.rleg i{font-style:normal}
+.a1v{display:flex;align-items:baseline;gap:10px;margin-top:12px}
+.a1v b{font-size:56px;font-weight:300;letter-spacing:-.04em;line-height:1;background:linear-gradient(180deg,#fff 20%,#C7B3FF);-webkit-background-clip:text;background-clip:text;color:transparent}.a1v b small{font-size:26px;margin-left:6px;letter-spacing:0}
+.a1v b.wait{background:none;color:#5E5A6E;-webkit-text-fill-color:#5E5A6E}
+.pre{font:600 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#C9B8FF;background:rgba(155,107,255,.18);padding:3px 7px;border-radius:8px}
+.a1steps{display:flex;gap:3px;margin-top:12px}.a1steps span{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.1)}.a1steps span.on{background:var(--violet)}
+.avg{border-radius:24px;padding:20px;background:linear-gradient(120deg,#6A1BEA,#4B4FD8 50%,#2FA8DC);box-shadow:0 12px 40px rgba(106,27,234,.35)}
+h1{margin:0;padding:6px 4px 0;font-size:34px;font-weight:600;letter-spacing:-.02em}
+.lbl{font-size:13px;color:var(--mute);margin:8px 16px -8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 16px}
+.row+.row{border-top:1px solid var(--line)}
+.row .t{display:flex;flex-direction:column}
+.erow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:16px;padding:14px 16px}.erow .t{gap:4px;min-width:0;overflow-wrap:anywhere}.etime{white-space:nowrap;line-height:22px;text-align:right}.lrow{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}.lrow .etime{align-self:start}.lic{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;flex:none}
+.step{display:flex;align-items:center;background:rgba(255,255,255,.08);border-radius:10px}
+.step button{width:44px;height:34px;font-size:20px}.step span{min-width:40px;text-align:center;font-weight:600}
+.sw{width:51px;height:31px;flex:none;border-radius:16px;padding:2px;display:flex;background:rgba(255,255,255,.16);transition:background .2s}
+.sw::after{content:"";width:27px;height:27px;border-radius:14px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .2s}
+.sw[aria-checked=true]{background:var(--violet)}.sw[aria-checked=true]::after{transform:translateX(20px)}
+.ch{width:30px;height:30px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center}
+.link{color:var(--lilac);font-size:15px;font-weight:500;padding:8px 0}
+.addslack{display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 16px 14px;height:44px;width:calc(100% - 32px);border-radius:12px;background:#fff;color:#1D1C1D;font-size:15px;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--violet);height:28px}
+nav{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 0 max(10px,calc(var(--sab) - 8px));background:rgba(16,14,22,.86);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-top:1px solid rgba(255,255,255,.06)}
+nav button{padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:500;color:#6E6A80}
+nav button[aria-current=page]{color:var(--lilac)}
+.toast{position:absolute;left:16px;right:16px;bottom:calc(var(--sab) + 80px);padding:12px 16px;border-radius:16px;background:rgba(40,36,52,.96);font-size:15px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
+.toast.on{opacity:1;transform:none}
+.gate{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;justify-content:center;gap:14px;padding:32px;background:var(--bg)}
+.gate.on{display:flex}
+.gate input{height:50px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);padding:0 16px;font-size:17px}
+.gate button{height:50px;border-radius:14px;background:var(--violet);font-weight:600;font-size:17px}
+.demo{font-size:12px;color:var(--mute);text-align:center}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<div class="ptr glass" id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-8 8" fill="none" stroke="#C9B8FF" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+<main id="main">
+
+<section class="view on loading" id="v-home" aria-label="Home">
+<div class="top">
+<div style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-width:0"><span style="font-size:17px;font-weight:600">Today</span><span class="sub" style="font-size:12px" id="updated">Loading…</span></div>
+<span class="sk sksens" style="width:118px;height:36px;border-radius:18px" aria-hidden="true"></span><button class="glass sensor" id="sensor" aria-label="Sensor days left" hidden><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#C9B8FF" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="#C9B8FF"/></svg><span id="sensorTxt" style="transition:opacity .16s ease"></span></button>
+</div>
+<div class="skel" aria-hidden="true">
+<div style="display:flex;flex-direction:column;align-items:center;padding-top:22px"><div class="sk" style="width:176px;height:96px;border-radius:24px"></div><div class="sk" style="width:200px;height:14px;margin-top:22px;border-radius:7px"></div></div>
+<div style="display:flex;justify-content:center;margin-top:28px"><div class="sk" style="width:176px;height:40px;border-radius:20px"></div></div>
+<div class="graph"><i style="top:28px"></i><i style="top:142px"></i><div style="position:absolute;left:0;right:0;top:28px;height:114px;background:rgba(155,107,255,.06);display:grid;place-items:center"><span style="font:12px var(--mono);color:#8C87A3;letter-spacing:.04em">Loading graph…</span></div></div>
+<div class="glass insight" style="margin-top:20px"><span class="sk" style="width:48px;height:48px;border-radius:24px;flex:none"></span><div style="flex:1;display:flex;flex-direction:column;gap:10px"><div class="sk" style="width:80%;height:13px"></div><div class="sk" style="width:50%;height:10px"></div></div></div>
+<div class="card" style="margin-top:14px;padding:20px 18px"><div class="sk" style="width:90px;height:10px"></div><div class="sk" style="width:60%;height:30px;margin-top:16px"></div></div>
+</div>
+<div class="hero">
+<div class="num"><div class="big mono" id="value" style="font-family:var(--sans)">–</div><span class="badge" id="badge" hidden></span></div>
+<div class="status" id="status">&nbsp;</div>
+</div>
+<div>
+<div class="bar" style="margin-bottom:10px;justify-content:center">
+<div class="glass seg" id="ranges" role="group" aria-label="Graph range"></div>
+</div>
+<div class="fig" id="fig"><svg id="chart" role="img" aria-label="Glucose graph. Touch to see past values."></svg><div class="tip" id="tip" aria-live="polite"></div></div>
+<div class="ticks mono" id="ticks"></div>
+</div>
+<div class="glass insight"><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" id="insightArrow"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="#F4F2FA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:17px;line-height:1.3;font-weight:500" id="insight">&nbsp;</span><span class="sub" id="insightSub">Forecast from your last 15 minutes</span></div></div>
+<div class="card sum">
+<div class="cap" id="sumcap">Last 3 hours</div>
+<div class="sum3"><div><b id="tir">–</b><span class="sub">In range</span></div><div><b id="avg">–</b><span class="sub">Average</span></div><div><b id="lows">–</b><span class="sub">Lows</span></div></div>
+<div class="rbar" id="tirbar"></div>
+<div class="rleg mono" id="lowhigh"></div>
+</div>
+<div class="card a1c" id="a1c">
+<div class="capr"><span style="display:flex;align-items:center;gap:8px" id="a1ccap"></span><span class="cap" id="a1cdays"></span></div>
+<div id="a1cbody"></div>
+</div>
+<p class="demo" id="demoNote" hidden>Sample data. Connect the server to see your own readings.</p>
+</section>
+
+<section class="view" id="v-log" aria-label="Log">
+<h1>Log</h1>
+<div class="lbl">Recent alerts</div>
+<div class="card" id="events"></div>
+</section>
+
+<section class="view" id="v-alerts" aria-label="Alerts">
+<h1>Alerts</h1>
+<div class="lbl">When to alert</div>
+<div class="card">
+<div class="row"><span>Low below</span><div class="step"><button data-step="low:-5" aria-label="Lower">−</button><span class="mono" id="s-low"></span><button data-step="low:5" aria-label="Higher">+</button></div></div>
+<div class="row"><span>High above</span><div class="step"><button data-step="high:-10" aria-label="Lower">−</button><span class="mono" id="s-high"></span><button data-step="high:10" aria-label="Higher">+</button></div></div>
+<div class="row"><span>Falling fast</span><button class="sw" role="switch" data-toggle="fallingFast" aria-label="Falling fast"></button></div>
+<div class="row"><div class="t"><span>No new reading</span><span class="sub">Alert after 20 minutes without data</span></div><button class="sw" role="switch" data-toggle="stale" aria-label="No new reading"></button></div>
+</div>
+<div class="lbl">Where to send</div>
+<div class="card">
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:linear-gradient(135deg,#B18CFF,#7B4DFF)"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2.5a6 6 0 0 0-6 6v3.6l-1.6 3.1A1 1 0 0 0 5.3 16.7h13.4a1 1 0 0 0 .9-1.5L18 12.1V8.5a6 6 0 0 0-6-6zM9.5 18.2a2.5 2.5 0 0 0 5 0z"/></svg></span><div class="t"><span>iPhone notification</span><span id="pushSub"></span></div></div><button class="sw" role="switch" id="pushsw" aria-label="iPhone notification"></button></div>
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:linear-gradient(135deg,#5BE57A,#1FAF52)"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></span><div class="t"><span>WhatsApp</span><button class="link" data-test="whatsapp" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-channel="whatsapp" aria-label="WhatsApp"></button></div>
+<div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="ch" style="background:#fff"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#E01E5A" d="M5.1 15.1a2.1 2.1 0 1 1-2.1-2.1h2.1zm1 0a2.1 2.1 0 0 1 4.2 0v5.3a2.1 2.1 0 1 1-4.2 0z"/><path fill="#36C5F0" d="M8.9 5.1A2.1 2.1 0 1 1 11 3v2.1zm0 1a2.1 2.1 0 0 1 0 4.2H3.6a2.1 2.1 0 1 1 0-4.2z"/><path fill="#2EB67D" d="M18.9 8.9A2.1 2.1 0 1 1 21 11h-2.1zm-1 0a2.1 2.1 0 0 1-4.2 0V3.6a2.1 2.1 0 1 1 4.2 0z"/><path fill="#ECB22E" d="M15.1 18.9A2.1 2.1 0 1 1 13 21v-2.1zm0-1a2.1 2.1 0 0 1 0-4.2h5.3a2.1 2.1 0 1 1 0 4.2z"/></svg></span><div class="t"><span>Slack</span><button class="link" data-test="slack" style="text-align:left;padding:2px 0">Send a test</button></div></div><button class="sw" role="switch" data-channel="slack" aria-label="Slack"></button></div>
+<div id="slackWs"></div>
+<div style="padding:12px 16px 14px;border-top:1px solid var(--line)"><div style="font-size:15px">WhatsApp and Slack after</div><div class="sub">The iPhone gets it at once</div>
+<div class="seg" id="esc" role="group" aria-label="Delay" style="background:rgba(255,255,255,.08);border-radius:12px;margin-top:8px"></div></div>
+</div>
+<div class="lbl">Smart quiet</div>
+<div class="card">
+<div class="row"><div class="t"><span>Stay quiet when recovering</span><span class="sub">No repeat if glucose is already heading back to range</span></div><button class="sw" role="switch" data-toggle="smartQuiet" aria-label="Smart quiet"></button></div>
+<div class="row"><span>Repeat every</span><div class="step"><button data-step="repeatAfterMinutes:-5" aria-label="Less often">−</button><span class="mono" id="s-repeat"></span><button data-step="repeatAfterMinutes:5" aria-label="More often">+</button></div></div>
+</div>
+<div class="lbl">iPhone widget</div>
+<div class="card"><div class="row"><div class="t"><span>Widget script</span><span class="sub">For the Scriptable app. Your address and a read-only key are already inside.</span></div></div>
+<button class="addslack" id="copywidget" style="background:var(--violet);color:#fff">Copy widget script</button></div>
+<p class="sub" style="margin:0 4px">iPhone notifications use your phone's notification sound and ringer volume, and stay silent in silent mode. To let them through a Focus, add Sweetspot under the Focus's allowed apps. Custom sounds and silent-mode alerts come with the native app.</p>
+<button class="link" id="signout" style="align-self:flex-start;margin-left:4px">Sign out of this device</button>
+</section>
+
+</main>
+<nav aria-label="Tabs">
+<button data-tab="home" aria-current="page"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Home</button>
+<button data-tab="log"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Log</button>
+<button data-tab="alerts"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Alerts</button>
+</nav>
+<div class="toast" id="toast" role="status"></div>
+<form class="gate" id="gate">
+<h1 style="padding:0">Sweetspot</h1>
+<p class="sub" style="font-size:15px;margin:0">Enter your password to see your readings.</p>
+<label class="sub" for="pw">Password</label>
+<input id="pw" type="password" autocomplete="current-password">
+<button type="submit">Continue</button>
+</form>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
+const DEFAULTS={low:70,high:180,fallingFast:true,fallingFastRate:2,staleAfterMinutes:20,channels:{slack:true,whatsapp:true},push:true,escalateAfterMinutes:2,smartQuiet:true,repeatAfterMinutes:30};
+const state={hours:Number(store.get('hours'))||3,demo:false,settings:structuredClone(DEFAULTS),history:[],latest:null,events:[],sensorStartedAt:null};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastT;
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)}
+
+// ---------- data ----------
+function demoData(){
+  const now=Date.now(),a=[];
+  const bump=(i,m,A)=>{const x=(i-m)*5;return x>0?A*(x/55)*Math.exp(1-x/55):0};
+  for(let i=0;i<=288;i++){let v=112+9*Math.sin(i/19)+5*Math.sin(i/6.1)+bump(i,70,115)+bump(i,217,70)+bump(i,282,95);if(i>140&&i<175)v-=60*Math.sin((i-140)/35*Math.PI);a.push(v)}
+  const d=142-a[288];for(let i=252;i<=288;i++)a[i]+=d*(i-252)/36;
+  const pts=a.map((v,i)=>({value:Math.round(v),at:new Date(now-(288-i)*300000).toISOString()}));
+  return{a1c:{pct:6.6,mmol:49,days:2,preliminary:true,need:14,readyOn:new Date(now+12*864e5).toISOString().slice(0,10)},slackApp:true,slackWorkspaces:[{teamId:'T1',userId:'U1',teamName:'Office'}],history:pts,latest:{...pts[288],trend:'rising'},meals:[70,217,282].map(i=>pts[i].at),sensorStartedAt:new Date(now-5*864e5).toISOString(),
+    events:[{at:new Date(now-20*6e4).toISOString(),kind:'resolved',text:'fallingFast ended',channels:[]},{at:new Date(now-26*6e4).toISOString(),kind:'fallingFast',text:'⬇️ Falling fast: 88 mg/dL (-2.2/min)',channels:['iphone','slack']},{at:new Date(now-70*6e4).toISOString(),kind:'stale',text:'⚪ No new glucose reading since '+new Date(now-95*6e4).toISOString().slice(11,16)+' UTC (last 75 mg/dL). Check the sensor and phone.',channels:['iphone','slack']},{at:new Date(now-120*6e4).toISOString(),kind:'resolved',text:'high ended',channels:[]},{at:new Date(now-158*6e4).toISOString(),kind:'high',text:'🟠 High: 186 mg/dL (+1.4/min)',channels:['slack','whatsapp']},{at:new Date(now-620*6e4).toISOString(),kind:'low',text:'🔴 Low: 66 mg/dL',channels:['whatsapp']}]};
+}
+async function api(path,opts={}){
+  const token=store.get('token');
+  const res=await fetch(path,{...opts,headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})}});
+  if(res.status===401){showGate();throw new Error('auth')}
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(body.error||('Error '+res.status));
+  return body;
+}
+async function load(){
+  if(state.demo){Object.assign(state,demoData());render();return}
+  try{
+    const s=await api('/api/status');
+    state.settings={...DEFAULTS,...s.settings};state.events=s.events||[];state.chan=s.channels||{};state.serverError=s.lastError;state.slackApp=!!s.slackApp;state.slackWorkspaces=s.slackWorkspaces||[];state.pushDevices=s.pushDevices||0;state.a1c=s.a1c||null;
+    try{const g=await api('/api/graph');state.history=g.history;state.latest=g.latest?{...g.latest,trend:s.latest?.trend||g.latest.trend}:s.latest;state.sensorStartedAt=g.sensorStartedAt;
+      // The graph must end at the value shown in the big number.
+      const L=[s.latest,state.latest].filter(Boolean).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0],end=state.history[state.history.length-1];
+      if(L){state.latest={...state.latest,...L};if(!end||Date.parse(L.at)-Date.parse(end.at)>30000)state.history=[...state.history,{value:L.value,at:L.at}]}}
+    catch(e){state.latest=s.latest;if(e.message!=='auth')toast(e.message)}
+    render();prepWidget();
+  }catch(e){
+    if(e.message==='auth')return;
+    // No server here (for example a static preview): show sample data.
+    state.demo=true;Object.assign(state,demoData());render();
+  }
+}
+function showGate(){$('gate').classList.add('on');$('pw').focus()}
+$('gate').addEventListener('submit',e=>{e.preventDefault();store.set('token',$('pw').value);$('gate').classList.remove('on');load()});
+// Widget: fetch the script and key ahead of time, so the tap can copy right away (iOS needs that).
+let widgetScript=null;
+async function prepWidget(){if(state.demo||widgetScript)return;try{const[{key},tpl]=await Promise.all([api('/api/widget-key'),fetch('widget.js',{cache:'no-store'}).then(r=>r.text())]);widgetScript=tpl.replace('__SWEETSPOT_URL__',location.origin).replace('__WIDGET_KEY__',key)}catch{}}
+$('copywidget').addEventListener('click',async()=>{
+  if(state.demo)return toast('Connect the server to get the widget');
+  if(!widgetScript)await prepWidget();
+  if(!widgetScript)return toast('Couldn’t load the widget script');
+  try{await navigator.clipboard.writeText(widgetScript);toast('Copied. Paste it into a new Scriptable script.')}
+  catch{const t=document.createElement('textarea');t.value=widgetScript;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();toast('Copied. Paste it into a new Scriptable script.')}
+});
+$('signout').addEventListener('click',()=>{store.set('token',null);showGate()});
+
+// ---------- derived ----------
+const ARROW={fallingFast:90,falling:45,steady:0,rising:-45,risingFast:-90,unknown:0};
+function rateNow(){const h=state.history;if(!state.latest||h.length<2)return 0;const last=state.latest,lt=Date.parse(last.at);
+  const base=[...h].reverse().find(p=>lt-Date.parse(p.at)>=10*6e4);if(!base)return 0;return(last.value-base.value)/((lt-Date.parse(base.at))/6e4)}
+function ago(iso){const m=Math.round((Date.now()-Date.parse(iso))/6e4);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'}
+function clock(iso){return new Date(iso).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
+
+// ---------- render ----------
+// Cut a gap in the number around the badge, so the badge looks set into it on any background.
+function cutBadge(){
+  const big=$('value'),b=$('badge');
+  if(b.hidden){big.style.webkitMaskImage=big.style.maskImage='';return}
+  const B=big.getBoundingClientRect(),R=b.getBoundingClientRect(),g=2.5;
+  if(!B.width)return;
+  const x=R.left-B.left-g,y=R.top-B.top-g,w=R.width+2*g,h=R.height+2*g;
+  const r=h/2,W=B.width,H=B.height;
+  // evenodd path: whole box minus a rounded hole around the badge (alpha mask, works in Safari)
+  const d='M0 0H'+W+'V'+H+'H0Z M'+(x+r)+' '+y+'H'+(x+w-r)+'A'+r+' '+r+' 0 0 1 '+(x+w-r)+' '+(y+h)+'H'+(x+r)+'A'+r+' '+r+' 0 0 1 '+(x+r)+' '+y+'Z';
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><path fill-rule="evenodd" d="'+d+'"/></svg>';
+  big.style.webkitMaskImage=big.style.maskImage='url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
+}
+addEventListener('resize',cutBadge);document.fonts&&document.fonts.ready.then(cutBadge);
+function render(){
+  $('v-home').classList.remove('loading');
+  const L=state.latest,S=state.settings;
+  $('demoNote').hidden=!state.demo;
+  if(L){
+    const v=Math.round(L.value),zone=v<S.low?'low':v>S.high?'high':'in';
+    const big=$('value');big.textContent=String(v);big.className='big mono '+(zone==='in'?'':zone);
+    const r=rateNow(),d15=Math.round(r*15),trend=L.trend||'unknown';
+    const b=$('badge');b.hidden=false;
+    b.style.background=trend==='steady'||Math.abs(r)<1?'#6E6A80':r>0?'#1FB45A':'#F0384F';
+    b.textContent=(d15>0?'+':d15<0?'\u2212':'')+Math.abs(d15);cutBadge();
+    const words={fallingFast:'falling fast',falling:'falling slowly',steady:'steady',rising:'rising slowly',risingFast:'rising fast',unknown:''}[trend];
+    $('status').textContent='mg/dL · '+({low:'Low',high:'High',in:'In range'}[zone])+(words?' · '+words:'');
+    $('updated').textContent='Updated '+ago(L.at);
+    // Insight icon: soft tint in the state's color (Shir's pick). Stale shows a clock and the reading's age.
+    const ageMin=(Date.now()-Date.parse(L.at))/6e4,stale=ageMin>=(S.staleAfterMinutes||20);
+    const col=stale?'#A9A5BC':zone==='low'?'#FF5C72':zone==='high'?'#E27BFF':Math.abs(r)<1?'#A9A5BC':r>0?'#34D17A':'#FF5C72';
+    const ic=$('insightArrow').parentNode;ic.style.setProperty('--c',col);ic.style.background=col+'29';
+    $('insightArrow').innerHTML=stale?'<circle cx="12" cy="12" r="8" fill="none" stroke-width="2.2"/><path d="M12 8v4.5l3 2" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>':'<path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+    $('insightArrow').style.transform=stale?'':'rotate('+(zone==='low'&&Math.abs(r)<1?90:ARROW[trend])+'deg)';
+    $('insightSub').textContent=stale?'Last reading '+new Date(L.at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'Forecast from your last 15 minutes';
+    const f30=Math.round(v+r*30*.6);
+    $('insight').textContent=stale?'No new reading for '+Math.round(ageMin)+' minutes. Check the LibreLink app.':zone==='low'?'You’re low. Treat now and recheck in 15 minutes.':Math.abs(r)<1?'Steady around '+v+'. Nothing to do right now.':(r>0?'Rising. ':'Coming down. ')+'Likely around '+f30+' in 30 minutes.';
+  }else{$('updated').textContent=state.serverError?'Can’t reach the sensor':'Waiting for first reading'}
+  if(state.sensorStartedAt){const end=Date.parse(state.sensorStartedAt)+14*864e5,left=Math.max(0,Math.ceil((end-Date.now())/864e5));$('sensor').hidden=false;{const txt=left?left+' day'+(left===1?'':'s')+' left':'Replace sensor';if($('sensor').dataset.back)$('sensor').dataset.back=txt;else $('sensorTxt').textContent=txt}$('sensor').dataset.end=new Date(end).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}
+  renderRanges();drawChart();renderStats();renderEvents();renderSettings();
+  if(state.serverError&&!state.demo)toast(state.serverError.message);
+}
+function visible(){const cut=Date.now()-state.hours*36e5;return state.history.filter(p=>Date.parse(p.at)>=cut)}
+function renderRanges(){
+  $('ranges').innerHTML=[3,6,12,24].map(h=>'<button aria-pressed="'+(h===state.hours)+'" data-h="'+h+'">'+h+'h</button>').join('');
+}
+$('ranges').addEventListener('click',e=>{const h=e.target.closest('button')?.dataset.h;if(!h)return;state.hours=Number(h);store.set('hours',h);renderRanges();drawChart();renderStats()});
+const fig=$('fig'),svg=$('chart');
+function drawChart(){
+  const W=fig.clientWidth,H=fig.clientHeight,pts=visible(),S=state.settings;
+  if(!W||!pts.length){svg.innerHTML='';$('ticks').innerHTML='';return}
+  const t1=Date.now(),t0=t1-state.hours*36e5,top=Math.max(S.high+20,Math.max(...pts.map(p=>p.value))+15),bot=40,PH=H-44;
+  const x=t=>((t-t0)/(t1-t0))*W,y=v=>8+(PH-8)-((Math.min(top,Math.max(bot,v))-bot)/(top-bot))*(PH-8);
+  const line=pts.map((p,i)=>(i?'L':'M')+x(Date.parse(p.at)).toFixed(1)+' '+y(p.value).toFixed(1)).join(' ');
+  const last=pts[pts.length-1],lx=x(Date.parse(last.at)),ly=y(last.value),yH=y(S.high),yL=y(S.low);
+  const meals=(state.meals||[]).filter(t=>Date.parse(t)>=t0).map(t=>Math.min(W-17,Math.max(17,x(Date.parse(t)))));
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);
+  svg.innerHTML='<defs><linearGradient id="gl" gradientUnits="userSpaceOnUse" x1="0" y1="'+y(top)+'" x2="0" y2="'+y(bot)+'"><stop offset="0" stop-color="#F06BFF"/><stop offset=".45" stop-color="#B45CFF"/><stop offset=".78" stop-color="#3D9BFF"/><stop offset="1" stop-color="#FF5C7A"/></linearGradient>'+
+  '<linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B45CFF" stop-opacity=".22"/><stop offset="1" stop-color="#B45CFF" stop-opacity="0"/></linearGradient></defs>'+
+  '<rect x="0" y="'+yH+'" width="'+W+'" height="'+(yL-yH)+'" fill="rgba(155,107,255,.07)"/>'+
+  '<line x1="0" x2="'+W+'" y1="'+yH+'" y2="'+yH+'" stroke="rgba(255,255,255,.14)"/><line x1="0" x2="'+W+'" y1="'+yL+'" y2="'+yL+'" stroke="rgba(255,255,255,.14)"/>'+
+  '<text x="4" y="'+(yH-6)+'" fill="#9A96AC" font-size="11" font-family="Geist Mono,monospace">'+S.high+'</text><text x="4" y="'+(yL+15)+'" fill="#9A96AC" font-size="11" font-family="Geist Mono,monospace">'+S.low+'</text>'+
+  '<path d="'+line+' L'+lx+' '+PH+' L'+x(Date.parse(pts[0].at))+' '+PH+' Z" fill="url(#gf)"/>'+
+  '<path d="'+line+'" fill="none" stroke="url(#gl)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>'+
+  '<circle cx="'+lx+'" cy="'+ly+'" r="15" fill="rgba(240,107,255,.18)"/><circle cx="'+lx+'" cy="'+ly+'" r="6" fill="#F06BFF" stroke="#fff" stroke-width="2"/>'+
+  meals.map(mx=>'<g transform="translate('+(mx-17)+' '+(H-36)+')"><rect width="34" height="34" rx="17" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.08)"/><path transform="translate(9 9) scale(.67)" d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 3-3 6s1 4 3 4v8" fill="none" stroke="#F4F2FA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>').join('');
+  state.geo={t0,t1,pts};
+  // Scrub: dashed cursor, dot and a small glass bubble with the value at that time.
+  const sc=state.scrub&&Date.parse(state.scrub.at)>=t0?state.scrub:null,tip=$('tip');
+  if(sc){
+    const sx=x(Date.parse(sc.at)),sy=y(sc.value),col=sc.value<S.low?'#FF5C7A':sc.value>S.high?'#F3A6FF':'#C7B3FF';
+    svg.insertAdjacentHTML('beforeend','<line x1="'+sx+'" x2="'+sx+'" y1="0" y2="'+PH+'" stroke="rgba(255,255,255,.55)" stroke-width="1.2" stroke-dasharray="3 4"/>'+
+      '<circle cx="'+sx+'" cy="'+sy+'" r="13" fill="rgba(255,255,255,.12)"/><circle cx="'+sx+'" cy="'+sy+'" r="6" fill="'+col+'" stroke="#fff" stroke-width="2"/>');
+    tip.innerHTML='<b class="'+(sc.value<S.low?'low':'')+'">'+Math.round(sc.value)+'</b><span>'+esc(clock(sc.at))+'</span>';
+    tip.classList.add('on');
+    const w=tip.offsetWidth,h=tip.offsetHeight;
+    tip.style.left=Math.min(W-w,Math.max(0,sx-w/2))+'px';
+    tip.style.top=(sy-h-16<-24?sy+16:sy-h-16)+'px';
+  }else{state.scrub=null;tip.classList.remove('on')}
+  const n=W<340?3:4;$('ticks').innerHTML=Array.from({length:n},(_,k)=>k===n-1?'<span>Now</span>':'<span>'+esc(clock(new Date(t0+k*(t1-t0)/(n-1)).toISOString()))+'</span>').join('');
+}
+const ro=new ResizeObserver(drawChart);ro.observe(fig);
+function renderStats(){
+  const pts=visible(),S=state.settings;
+  $('sumcap').textContent='Last '+state.hours+' hours';
+  if(pts.length){
+    const lo=pts.filter(p=>p.value<S.low).length,hi=pts.filter(p=>p.value>S.high).length,N=pts.length;
+    const pl=Math.round(lo/N*100),ph=Math.round(hi/N*100),pin=100-pl-ph;
+    $('tir').innerHTML=pin+'<small>%</small>';
+    $('avg').textContent=Math.round(pts.reduce((s,p)=>s+p.value,0)/N);
+    $('lows').textContent=pts.filter((p,i)=>p.value<S.low&&!(pts[i-1]?.value<S.low)).length;
+    $('tirbar').innerHTML=(pl?'<span style="flex:'+pl+';background:#FF5C7A"></span>':'')+'<span style="flex:'+pin+';background:#9B6BFF"></span>'+(ph?'<span style="flex:'+ph+';background:#F3A6FF"></span>':'');
+    $('lowhigh').innerHTML='<i><b style="color:#FF5C7A">●</b> Low '+pl+'%</i><i><b style="color:#9B6BFF">●</b> In range '+pin+'%</i><i><b style="color:#F3A6FF">●</b> High '+ph+'%</i>';
+  }
+  renderA1c();
+}
+function renderA1c(){
+  const a=state.a1c;if(!a){$('a1c').hidden=true;return}$('a1c').hidden=false;
+  const tag=a.preliminary&&a.pct!=null?'<span class="pre">Preliminary</span>':'';
+  $('a1ccap').innerHTML='<span class="cap">Estimated A1c</span>'+tag;
+  $('a1cdays').textContent=a.days?(a.preliminary?a.days+' day'+(a.days===1?'':'s'):'Based on '+a.days+' days'):'';
+  if(a.pct==null){$('a1cbody').innerHTML='<div class="sub" style="margin-top:10px">Appears after the first readings come in.</div>';return}
+  const ready=a.readyOn?new Date(a.readyOn+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric'}):'';
+  const note=a.preliminary?'Based on '+a.days+' day'+(a.days===1?'':'s')+' so far. It gets more accurate each day and settles after 2 weeks'+(ready?', on '+ready:'')+'.'
+    :'From your average glucose over the days Sweetspot has data for. A lab test is still the real number.';
+  $('a1cbody').innerHTML='<div class="a1v"><b>'+a.pct.toFixed(1)+'<small>%</small></b><span class="sub mono">'+a.mmol+' mmol/mol</span></div><div class="sub" style="margin-top:8px">'+note+'</div>';
+}
+function renderEvents(){
+  // One row per alert: older logs kept a row per channel, and listed channels that were not set up.
+  const ev=[],ch=state.chan||{};
+  for(const e of state.events){const chans=(e.channels||[]).filter(c=>c==='iphone'||ch[c]!==false);
+    const prev=ev.find(x=>x.kind===e.kind&&x.text===e.text&&Math.abs(Date.parse(x.at)-Date.parse(e.at))<=6e5);
+    if(prev&&e.kind!=='resolved'){for(const c of chans)if(!prev.channels.includes(c))prev.channels.push(c)}else ev.push({...e,channels:chans})}
+  const NAMES={low:'Low',high:'High',fallingFast:'Falling fast',stale:'No new reading'};
+  const LOGK={low:['#FF5C72','<path d="M12 5v14M6 13l6 6 6-6"/>','Low'],high:['#E27BFF','<path d="M12 19V5M6 11l6-6 6 6"/>','High'],fallingFast:['#FF9F43','<path d="M7 5l5 5 5-5M7 12l5 5 5-5"/>','Falling fast'],stale:['#A9A5BC','<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>','No new reading'],resolved:['#34D17A','<path d="M5 12.5l4.5 4.5L19 7.5"/>','Back in range']};
+  const sentTo=e=>(n=>n.length?'Sent to '+(n.length>1?n.slice(0,-1).join(', ')+' and '+n[n.length-1]:n[0]):'Not sent')(['iphone','slack','whatsapp'].filter(c=>e.channels.includes(c)).map(c=>({whatsapp:'WhatsApp',slack:'Slack',iphone:'iPhone'})[c]));
+  // Old server texts carry an emoji and UTC times: read the parts and show them cleanly in local time.
+  const logRow=e=>{const k=LOGK[e.kind]||LOGK.stale,t=e.text||'';let title=k[2],val='',sub;
+    if(e.kind==='resolved'){sub=(NAMES[t.split(' ')[0]]||'Alert')+' ended'}
+    else{const still=/\bStill\b/.test(t);if(still)title='Still '+title.toLowerCase();
+      const v=t.match(/(\d+) mg\/dL/),r=t.match(/\(([+-]?\d+(?:\.\d+)?)\/min\)/),u=t.match(/since (\d\d):(\d\d) UTC/);
+      const parts=[];
+      if(e.kind==='stale'){if(u){const d=new Date(e.at);d.setUTCHours(+u[1],+u[2],0,0);if(d>new Date(e.at))d.setUTCDate(d.getUTCDate()-1);parts.push((v?'Last '+v[1]+' at ':'Last reading ')+clock(d.toISOString()))}}
+      else{if(v)val=v[1];if(r){const n=+r[1];parts.push((n>0?'+':n<0?'−':'')+Math.abs(n).toFixed(1)+' mg/dL per min')}}
+      sub=parts.join(' · ')}
+    return '<div class="row erow lrow"><span class="lic" style="background:'+k[0]+'29"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="'+k[0]+'" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">'+k[1]+'</svg></span><div class="t"><span>'+esc(title)+(val?' <span style="color:'+k[0]+'">'+esc(val)+'</span>':'')+'</span>'+(sub?'<span class="sub">'+esc(sub)+'</span>':'')+(e.kind!=='resolved'?'<span class="sub">'+esc(sentTo(e))+'</span>':'')+'</div><span class="sub mono etime">'+esc(clock(e.at))+'</span></div>'};
+  $('events').innerHTML=ev.length?ev.map(logRow).join(''):'<div class="row"><span class="sub">No alerts yet. When one goes out to WhatsApp or Slack it shows here.</span></div>';
+}
+const SLACK_ICON='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#E01E5A" d="M5.1 15.1a2.1 2.1 0 1 1-2.1-2.1h2.1zm1 0a2.1 2.1 0 0 1 4.2 0v5.3a2.1 2.1 0 1 1-4.2 0z"/><path fill="#36C5F0" d="M8.9 5.1A2.1 2.1 0 1 1 11 3v2.1zm0 1a2.1 2.1 0 0 1 0 4.2H3.6a2.1 2.1 0 1 1 0-4.2z"/><path fill="#2EB67D" d="M18.9 8.9A2.1 2.1 0 1 1 21 11h-2.1zm-1 0a2.1 2.1 0 0 1-4.2 0V3.6a2.1 2.1 0 1 1 4.2 0z"/><path fill="#ECB22E" d="M15.1 18.9A2.1 2.1 0 1 1 13 21v-2.1zm0-1a2.1 2.1 0 0 1 0-4.2h5.3a2.1 2.1 0 1 1 0 4.2z"/></svg>';
+function renderSlack(){
+  const ws=state.slackWorkspaces||[];
+  $('slackWs').innerHTML=!state.slackApp?'':ws.map(w=>'<div class="row" style="padding-left:58px"><div class="t"><span>'+esc(w.teamName)+'</span><span class="sub">Alerts arrive as a direct message</span></div><button class="link" data-disconnect="'+esc(w.teamId)+'|'+esc(w.userId)+'" style="color:var(--mute)">Disconnect</button></div>').join('')
+    +'<button class="addslack" id="addslack">'+SLACK_ICON+(ws.length?'Add another workspace':'Add to Slack')+'</button>';
+}
+// ---------- iPhone notifications (web push) ----------
+const standalone=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+const pushOK=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+state.pushHere=null;
+async function checkPush(){
+  if(!pushOK()||state.demo){state.pushHere=false;return renderPush()}
+  try{const reg=await navigator.serviceWorker.ready;state.pushHere=!!(await reg.pushManager.getSubscription())&&Notification.permission==='granted'}catch{state.pushHere=false}
+  renderPush();
+}
+function renderPush(){
+  const sw=$('pushsw'),sub=$('pushSub');if(!sw)return;
+  const on=!!state.pushHere;sw.setAttribute('aria-checked',String(on));
+  const denied=typeof Notification!=='undefined'&&Notification.permission==='denied';
+  sub.innerHTML=on?'<button class="link" data-test="iphone" style="text-align:left;padding:2px 0">Send a test</button>'
+    :'<span class="sub">'+(denied?'Blocked. Turn on in Settings › Notifications › Sweetspot'
+      :(!state.demo&&!pushOK()&&!standalone())?'Open Sweetspot from the Home Screen to turn on':'Off on this iPhone')+'</span>';
+}
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4);const r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function pushOn(){
+  if(state.demo)return toast('Connect the server to turn on notifications');
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){renderPush();return toast('Notifications were not allowed')}
+    const {key}=await api('/api/push/key');
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
+    await api('/api/push/subscribe',{method:'POST',body:JSON.stringify(sub.toJSON())});
+    if(!state.settings.push){state.settings.push=true;saveSettings()}
+    state.pushHere=true;renderPush();toast('Notifications are on');
+  }catch(e){if(e.message!=='auth')toast('Couldn’t turn on: '+e.message)}
+}
+async function pushOff(){
+  try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();
+    if(sub){await api('/api/push/subscribe',{method:'DELETE',body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe()}
+    state.pushHere=false;renderPush();toast('Notifications are off on this iPhone')}catch(e){if(e.message!=='auth')toast(e.message)}
+}
+function renderSettings(){
+  const S=state.settings;renderSlack();renderPush();
+  $('s-low').textContent=S.low;$('s-high').textContent=S.high;$('s-repeat').textContent=S.repeatAfterMinutes+'m';
+  document.querySelectorAll('[data-toggle]').forEach(b=>{const k=b.dataset.toggle;b.setAttribute('aria-checked',String(k==='stale'?S.staleAfterMinutes>0:S[k]))});
+  document.querySelectorAll('[data-channel]').forEach(b=>b.setAttribute('aria-checked',String(S.channels[b.dataset.channel])));
+  $('esc').innerHTML=[[0,'At once'],[2,'2 min'],[5,'5 min'],[10,'10 min']].map(([m,l])=>'<button style="flex:1" aria-pressed="'+(S.escalateAfterMinutes===m)+'" data-m="'+m+'">'+l+'</button>').join('');
+}
+let saveT;
+function saveSettings(){renderSettings();drawChart();renderStats();clearTimeout(saveT);if(state.demo)return;saveT=setTimeout(()=>api('/api/settings',{method:'PUT',body:JSON.stringify(state.settings)}).then(s=>{state.settings={...DEFAULTS,...s}}).catch(e=>e.message!=='auth'&&toast('Couldn’t save: '+e.message)),400)}
+$('v-alerts').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const S=state.settings;
+  if(b.dataset.step){const[k,d]=b.dataset.step.split(':');const lim={low:[40,120],high:[120,400],repeatAfterMinutes:[5,240]}[k];S[k]=Math.min(lim[1],Math.max(lim[0],S[k]+Number(d)));saveSettings()}
+  else if(b.dataset.toggle){const k=b.dataset.toggle;if(k==='stale')S.staleAfterMinutes=S.staleAfterMinutes>0?0:20;else S[k]=!S[k];saveSettings()}
+  else if(b.dataset.channel){S.channels[b.dataset.channel]=!S.channels[b.dataset.channel];saveSettings()}
+  else if(b.dataset.m){S.escalateAfterMinutes=Number(b.dataset.m);saveSettings()}
+  else if(b.id==='pushsw'){if(state.pushHere)pushOff();else if(!state.demo&&!pushOK())toast('Open Sweetspot from the Home Screen first');else pushOn()}
+  else if(b.id==='addslack'){if(state.demo)return toast('Connect the server to add Slack');api('/api/slack/install',{method:'POST'}).then(r=>{location.href=r.url}).catch(e=>e.message!=='auth'&&toast(e.message))}
+  else if(b.dataset.disconnect){const[teamId,userId]=b.dataset.disconnect.split('|');const w=(state.slackWorkspaces||[]).find(x=>x.teamId===teamId&&x.userId===userId);if(!confirm('Stop sending alerts to '+(w?w.teamName:'this workspace')+'?'))return;
+    if(state.demo){state.slackWorkspaces=state.slackWorkspaces.filter(x=>x!==w);return renderSlack()}
+    api('/api/slack/install',{method:'DELETE',body:JSON.stringify({teamId,userId})}).then(()=>{state.slackWorkspaces=state.slackWorkspaces.filter(x=>x!==w);renderSlack();toast('Disconnected')}).catch(e=>e.message!=='auth'&&toast(e.message))}
+  else if(b.dataset.test){if(state.demo)return toast('Connect the server to send a test');api('/api/test',{method:'POST',body:JSON.stringify({channel:b.dataset.test})}).then(()=>toast('Test sent')).catch(e=>e.message!=='auth'&&toast(e.message))}
+});
+
+// ---------- tabs ----------
+function go(tab){
+  document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+tab));
+  $('main').scrollTop=0;if(tab==='home')drawChart();
+  if(location.hash!=='#'+tab)history.replaceState(null,'','#'+tab);
+}
+document.querySelector('nav').addEventListener('click',e=>{const t=e.target.closest('button')?.dataset.tab;if(t)go(t)});
+
+let sensorFlip;
+// Swap the capsule text with a soft fade while the capsule eases to its new width.
+function swapSensor(txt){const s=$('sensor'),t=$('sensorTxt');const w0=s.getBoundingClientRect().width;t.style.opacity=0;
+  setTimeout(()=>{t.textContent=txt;s.style.width='';const w1=s.getBoundingClientRect().width;s.style.width=w0+'px';s.getBoundingClientRect();s.style.width=w1+'px';setTimeout(()=>{t.style.opacity=1},120);
+    clearTimeout(s._w);s._w=setTimeout(()=>{s.style.width=''},400)},160)}
+$('sensor').addEventListener('click',()=>{const s=$('sensor'),t=$('sensorTxt');if(!s.dataset.end)return;
+  clearTimeout(sensorFlip);if(!s.dataset.back){s.dataset.back=t.textContent;swapSensor('Sensor ends '+s.dataset.end.replace(/^\w+,\s*/,''))}
+  sensorFlip=setTimeout(()=>{const b=s.dataset.back;delete s.dataset.back;swapSensor(b)},3000);});
+// Pull to refresh on Home: pull down from the top, release past the line, and the server reads LibreLinkUp now.
+(()=>{const m=$('main'),home=$('v-home'),ind=$('ptr'),LINE=70;let y0=null,d=0,busy=false;
+  const set=(px,rot)=>{home.style.transform=px?'translateY('+px+'px)':'';ind.style.opacity=Math.min(1,px/LINE);ind.style.transform='translateY('+(Math.min(px,LINE)/2-10)+'px) rotate('+rot+'deg)'};
+  m.addEventListener('touchstart',e=>{if(busy||!home.classList.contains('on')||m.scrollTop>0||e.target.closest('.fig'))return;y0=e.touches[0].clientY;d=0},{passive:true});
+  m.addEventListener('touchmove',e=>{if(y0==null)return;const dy=e.touches[0].clientY-y0;if(dy<=0){d=0;set(0,0);return}
+    d=Math.min(110,dy*.5);home.classList.add('pulling');set(d,d*4);if(e.cancelable)e.preventDefault()},{passive:false});
+  m.addEventListener('touchend',async()=>{if(y0==null)return;y0=null;home.classList.remove('pulling');
+    if(d<LINE){d=0;set(0,0);return}
+    busy=true;set(48,0);ind.style.opacity=1;ind.classList.add('spin');
+    try{if(!state.demo)await api('/api/poll',{method:'POST'}).catch(()=>{});await load();await new Promise(r=>setTimeout(r,400))}
+    finally{ind.classList.remove('spin');d=0;set(0,0);busy=false}});
+})();
+window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['home','log','alerts'].includes(t))go(t)});
+// Coming back from Slack (or from the background): refresh what's connected.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+// Home-screen app on iPhone: use the full screen height, since 100dvh can come up short by the status bar there.
+function fitStandalone(){if(!navigator.standalone)return;const portrait=innerHeight>=innerWidth;const h=Math.max(innerHeight,portrait?screen.height:screen.width);document.documentElement.style.setProperty('--app-h',h+'px')}
+fitStandalone();addEventListener('resize',fitStandalone);
+// iOS can ignore user-scalable=no, so block pinch gestures directly.
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+// ---------- graph scrub: touch or drag to see a past value; tap anywhere else to hide ----------
+let scrubbing=false;
+function scrubAt(clientX){
+  const g=state.geo;if(!g||!g.pts.length)return;
+  const r=fig.getBoundingClientRect(),t=g.t0+((clientX-r.left)/r.width)*(g.t1-g.t0);
+  let best=g.pts[0];for(const p of g.pts)if(Math.abs(Date.parse(p.at)-t)<Math.abs(Date.parse(best.at)-t))best=p;
+  if(state.scrub!==best){state.scrub=best;drawChart()}
+}
+fig.addEventListener('pointerdown',e=>{scrubbing=true;fig.setPointerCapture(e.pointerId);scrubAt(e.clientX)});
+fig.addEventListener('pointermove',e=>{if(scrubbing)scrubAt(e.clientX)});
+fig.addEventListener('pointerup',()=>{scrubbing=false});fig.addEventListener('pointercancel',()=>{scrubbing=false});
+document.addEventListener('pointerdown',e=>{if(state.scrub&&!e.target.closest('#fig')){state.scrub=null;drawChart()}});
+const first=location.hash.slice(1);if(['log','alerts'].includes(first))go(first);
+
+if(location.protocol==='file:'||new URLSearchParams(location.search).has('demo'))state.demo=true;
+load();
+setInterval(()=>{if(document.visibilityState==='visible')load()},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')load()});
+if('serviceWorker'in navigator&&location.protocol==='https:'&&!state.demo)navigator.serviceWorker.register('sw.js').then(checkPush).catch(()=>{});
+// Opening the app from an alert notification counts as seeing it: stops repeats and holds back Slack/WhatsApp.
+function ackFromNotification(){if(state.demo)return;api('/api/ack',{method:'POST'}).then(()=>toast('Alert seen')).catch(()=>{})}
+if(new URLSearchParams(location.search).has('ack')){history.replaceState(null,'',location.pathname);ackFromNotification()}
+// New version deployed: check when the app comes back to the front, and reload once the new worker takes over.
+if('serviceWorker'in navigator&&navigator.serviceWorker.controller){let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloaded){reloaded=true;location.reload()}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})});}
+if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.ack)ackFromNotification()});
+}
+</script>
+</body>
+</html>
